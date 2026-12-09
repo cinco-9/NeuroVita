@@ -109,7 +109,35 @@ st.markdown("""
     .card-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .card-big { font-size: 32px; line-height: 40px; font-weight: 600; color: var(--heading); }
     .card-note { font-size: 12px; color: var(--muted); }
-    .card-text { color: var(--text); }
+    .card-text { color: var(--text); font-size: 14px; line-height: 21px; }
+
+    /* Cards lado a lado ficam com a mesma altura (o card é o único elemento da coluna) */
+    [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:only-child:has(.card) { flex: 1; }
+    [data-testid="stElementContainer"]:only-child:has(.card) .stMarkdown,
+    [data-testid="stElementContainer"]:only-child:has(.card) .stMarkdown > div,
+    [data-testid="stElementContainer"]:only-child:has(.card) [data-testid="stMarkdownContainer"] { height: 100%; }
+
+    /* Números de destaque (painel do médico) */
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .kpi {
+        background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+        padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; position: relative; overflow: hidden;
+    }
+    .kpi span { font-size: 12px; color: var(--subtle); }
+    .kpi b { font-size: 28px; line-height: 34px; font-weight: 700; color: var(--heading); font-variant-numeric: tabular-nums; }
+    .kpi.alerta::before, .kpi.aviso::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
+    .kpi.alerta::before { background: var(--danger); }
+    .kpi.alerta b { color: var(--danger); }
+    .kpi.aviso::before { background: var(--warning); }
+    .kpi.aviso b { color: var(--warning); }
+
+    /* Recomendações: cada item numa linha com marcador */
+    .recs { display: flex; flex-direction: column; }
+    .rec { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .rec:last-child { border-bottom: none; padding-bottom: 0; }
+    .rec .ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; margin-top: 7px; }
+    .rec div { font-size: 14px; line-height: 21px; color: var(--text); }
+    .rec b { color: var(--heading); font-weight: 600; }
 
     /* Containers com key "card_*" viram cards (aceitam botões dentro, ao contrário do HTML puro) */
     [class*="st-key-card_"] {
@@ -280,7 +308,7 @@ st.markdown("""
     }
     .perfil-nome { color: var(--heading); font-weight: 600; line-height: 18px; }
     .perfil-tipo { font-size: 12px; color: var(--muted); }
-    .perfil-resumo { font-size: 12px; color: var(--subtle); }
+    .perfil-resumo { font-size: 12px; color: var(--subtle); line-height: 17px; }
     .perfil-imc { background: var(--bg); border-radius: 6px; padding: 10px 12px 8px; }
     .perfil-imc .rotulo { font-size: 12px; font-weight: 600; color: var(--subtle); }
     .perfil-imc .valor { color: var(--heading); font-weight: 600; font-size: 14px; }
@@ -293,6 +321,17 @@ st.markdown("""
     }
     [data-testid="stSidebar"] .st-key-perfil_editar button > div,
     [data-testid="stSidebar"] .st-key-perfil_sair button > div { justify-content: center; }
+    [data-testid="stSidebar"] .st-key-perfil_editar button p,
+    [data-testid="stSidebar"] .st-key-perfil_sair button p { font-size: 13px !important; }
+    /* Atalho de compartilhar: numa linha só, em destaque */
+    [data-testid="stSidebar"] .st-key-perfil_compartilhar button {
+        justify-content: center; background: var(--accent-soft) !important; min-height: 34px; margin-bottom: 6px;
+        padding: 4px 8px !important; gap: 6px;
+    }
+    [data-testid="stSidebar"] .st-key-perfil_compartilhar button > div { justify-content: center; }
+    [data-testid="stSidebar"] .st-key-perfil_compartilhar button,
+    [data-testid="stSidebar"] .st-key-perfil_compartilhar button * { color: var(--accent) !important; }
+    [data-testid="stSidebar"] .st-key-perfil_compartilhar button p { font-size: 13px !important; }
 
     .aviso-rodape { font-size: 12px; color: var(--muted); padding: 12px 8px 0; }
 
@@ -435,6 +474,13 @@ def cartao_resultado(probabilidade, threshold, predicao, significado, titulo="Se
 <span>a partir de {threshold * 100:.0f}%</span><span><i style="background: var(--danger)"></i>Risco elevado</span></div>
 <div class="significado"><b>O que isso significa?</b> {significado}</div>
 </div>""", unsafe_allow_html=True)
+
+
+def lista_recomendacoes(recomendacoes):
+    """Recomendações escritas com **negrito** no início, uma por linha"""
+    itens = "".join(f'<div class="rec"><span class="ponto"></span><div>{re.sub(r"[*][*](.+?)[*][*]", r"<b>\1</b>", r)}</div></div>'
+                    for r in recomendacoes)
+    st.markdown(f'<div class="recs">{itens}</div>', unsafe_allow_html=True)
 
 
 def lista_fatores(fatores, titulo="Valores comparados ao normal"):
@@ -860,7 +906,7 @@ with st.sidebar:
         if st.session_state.perfil_preenchido and not e_medico:
             imc_txt, imc_tipo = faixa_imc(st.session_state.perfil_imc)
             imc_perfil = st.session_state.perfil_imc
-            resumo = (f"{st.session_state.perfil_idade} anos · {st.session_state.perfil_sexo} · "
+            resumo = (f"{st.session_state.perfil_idade} anos · {st.session_state.perfil_sexo}<br>"
                       f"{num(st.session_state.perfil_altura / 100, 2)} m · {num(st.session_state.perfil_peso)} kg")
             familia = ("Tem diabetes na família" if st.session_state.perfil_hist_familiar == "Sim"
                        else "Sem diabetes na família")
@@ -887,7 +933,7 @@ with st.sidebar:
         """, unsafe_allow_html=True)
 
         if not e_medico:
-            st.button("Compartilhar com meu médico", key="perfil_compartilhar", icon=":material/share:",
+            st.button("Compartilhar com médico", key="perfil_compartilhar", icon=":material/share:",
                       width="stretch", type="tertiary", on_click=abrir_compartilhamento)
         st.button("Editar perfil", key="perfil_editar", icon=":material/edit:", width="stretch",
                   type="primary" if pagina == "Meu Perfil" else "secondary",
@@ -1366,7 +1412,7 @@ elif pagina == "Modelo Clínico":
 
         with st.container(border=True, key="card_recomendacoes_clinico"):
             st.markdown('<span class="card-title">Recomendações</span>', unsafe_allow_html=True)
-            st.markdown("\n".join(f"- {rec}" for rec in recomendacoes))
+            lista_recomendacoes(recomendacoes)
             if usar_perfil and st.session_state.perfil_alergias:
                 st.warning(f"**Alergias:** {st.session_state.perfil_alergias}. Informe ao médico antes de qualquer medicação.")
 
@@ -1519,7 +1565,7 @@ elif pagina == "Modelo Comportamental":
                              titulo="Resultado" if e_medico else "Seu resultado")
             with st.container(border=True, key="card_recomendacoes_comportamental"):
                 st.markdown('<span class="card-title">Recomendações</span>', unsafe_allow_html=True)
-                st.markdown("\n".join(f"- {rec}" for rec in recomendacoes))
+                lista_recomendacoes(recomendacoes)
         with col_fat:
             lista_fatores(fatores)
 

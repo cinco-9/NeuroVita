@@ -265,10 +265,10 @@ def _triagem(pacientes: List[Dict], inicio, dias: int) -> Optional[str]:
     elevado = int((tabela['Resultado'] == 'Elevado').sum())
 
     st.markdown(
-        f'<div class="tecnico">'
-        f'<div><span>Pacientes</span><b>{len(tabela)}</b></div>'
-        f'<div><span>Com achados nos últimos {dias} dias</span><b>{com_achado}</b></div>'
-        f'<div><span>Última avaliação com risco elevado</span><b>{elevado}</b></div>'
+        f'<div class="kpis">'
+        f'<div class="kpi"><span>Pacientes</span><b>{len(tabela)}</b></div>'
+        f'<div class="kpi{" aviso" if com_achado else ""}"><span>Com achados nos últimos {dias} dias</span><b>{com_achado}</b></div>'
+        f'<div class="kpi{" alerta" if elevado else ""}"><span>Última avaliação com risco elevado</span><b>{elevado}</b></div>'
         f'</div>', unsafe_allow_html=True)
 
     st.caption("Ordenada por prioridade: achados graves, risco elevado e demais achados. "
@@ -536,11 +536,11 @@ def painel_medico(medico_id: str, primeiro_nome: str):
         elevado = sum(1 for l in linhas if l['Resultado'] == 'Elevado')
         sem_registro = sum(1 for l in linhas if l['Último registro'] == '—')
         st.markdown(
-            f'<div class="tecnico">'
-            f'<div><span>Pacientes</span><b>{len(linhas)}</b></div>'
-            f'<div><span>Com achados fora da faixa</span><b>{com_achado}</b></div>'
-            f'<div><span>Última avaliação com risco elevado</span><b>{elevado}</b></div>'
-            f'<div><span>Sem registros no diário</span><b>{sem_registro}</b></div>'
+            f'<div class="kpis">'
+            f'<div class="kpi"><span>Pacientes</span><b>{len(linhas)}</b></div>'
+            f'<div class="kpi{" aviso" if com_achado else ""}"><span>Com achados fora da faixa</span><b>{com_achado}</b></div>'
+            f'<div class="kpi{" alerta" if elevado else ""}"><span>Última avaliação com risco elevado</span><b>{elevado}</b></div>'
+            f'<div class="kpi"><span>Sem registros no diário</span><b>{sem_registro}</b></div>'
             f'</div>', unsafe_allow_html=True)
 
         atencao = [l for l in linhas if l['_prioridade'] > 0][:5]
