@@ -110,13 +110,13 @@ def secao_compartilhamento(user_id: str):
 # achados que pedem atenção, a evolução das medidas e as avaliações de risco.
 # ============================================================================
 
-# Duas séries na mesma escala (pressão sistólica e diastólica): azul-marinho e coral do tema claro,
+# Duas séries na mesma escala (pressão sistólica e diastólica): azul e âmbar do tema claro,
 # distintos em luminosidade além do matiz, para quem não distingue cores
-COR_SERIE_1 = "#1F4E79"
-COR_SERIE_2 = "#C8482A"
-COR_REFERENCIA = "#7D8591"
-TEXTO_EIXO = "#556070"
-COR_GRADE = "#E9E4DA"
+COR_SERIE_1 = "#1D5FD1"
+COR_SERIE_2 = "#E08A1E"
+COR_REFERENCIA = "#7A879A"
+TEXTO_EIXO = "#52627A"
+COR_GRADE = "#EDF1F6"
 
 
 def _lozenge(texto: str, tipo: str) -> str:

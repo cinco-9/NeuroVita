@@ -43,28 +43,28 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Tema "clínico claro": fundo de papel, tinta azul-marinho e um único destaque coral. Títulos e números
+# Tema "clínico claro": fundo branco, texto azul-marinho e um único destaque azul. Títulos e números
 # em serifa (Source Serif 4), texto em IBM Plex Sans. Pouca caixa: listas com linhas finas, cartões só
 # onde há formulário ou resultado. As fontes são carregadas pelo tema (.streamlit/config.toml).
 st.markdown("""
 <style>
     :root {
-        --bg: #F7F5F0;
-        --sidebar: #EFEBE3;
+        --bg: #FFFFFF;
+        --sidebar: #F3F6FA;
         --surface: #FFFFFF;
-        --surface-2: #F0EDE6;
-        --border: #E3DED4;
-        --border-strong: #CBC3B4;
-        --border-input: #D6D0C4;
-        --text: #2B3445;
-        --heading: #14213D;
-        --subtle: #556070;
-        --muted: #7D8591;
-        --accent: #C8482A;
-        --accent-hover: #A93A20;
-        --accent-soft: rgba(200, 72, 42, 0.08);
+        --surface-2: #F1F4F8;
+        --border: #E3E8EF;
+        --border-strong: #CBD3DE;
+        --border-input: #D5DCE5;
+        --text: #334155;
+        --heading: #0F2347;
+        --subtle: #52627A;
+        --muted: #7A879A;
+        --accent: #1D5FD1;
+        --accent-hover: #164CA8;
+        --accent-soft: rgba(29, 95, 209, 0.07);
         --on-accent: #FFFFFF;
-        --ink: #14213D;
+        --ink: #0F2347;
         --success-bg: #E2F0E7;
         --success: #1E6B45;
         --warning-bg: #FAEFD7;
@@ -72,7 +72,7 @@ st.markdown("""
         --danger-bg: #F9E1DC;
         --danger: #A3241A;
         --info-bg: #E3EAF4;
-        --info: #1F4E79;
+        --info: #1D5FD1;
         --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
     }
 
@@ -170,7 +170,7 @@ st.markdown("""
         background: transparent !important; border: none !important; border-bottom: 1px solid var(--border) !important;
         border-radius: 0 !important; padding: 12px 0 !important;
     }
-    [class*="st-key-card_atencao_"]:hover { background: rgba(20, 33, 61, 0.03) !important; }
+    [class*="st-key-card_atencao_"]:hover { background: rgba(15, 35, 71, 0.03) !important; }
     .linha-paciente { display: flex; align-items: center; gap: 16px; padding-left: 4px; }
     .linha-paciente .risco {
         font-family: var(--serif); font-size: 26px; line-height: 30px; font-weight: 600; width: 76px; flex: none;
@@ -295,11 +295,11 @@ st.markdown("""
     }
 
     button[kind="primary"], button[kind="primaryFormSubmit"] {
-        background: var(--ink) !important; border: none !important;
+        background: var(--accent) !important; border: none !important;
         color: var(--on-accent) !important; font-weight: 600 !important;
     }
     button[kind="primary"] *, button[kind="primaryFormSubmit"] * { color: var(--on-accent) !important; }
-    button[kind="primary"]:hover, button[kind="primaryFormSubmit"]:hover { background: #22325A !important; }
+    button[kind="primary"]:hover, button[kind="primaryFormSubmit"]:hover { background: var(--accent-hover) !important; }
 
     /* ---------- Campos ---------- */
     .stTextInput label, .stNumberInput label, .stSelectbox label, .stTextArea label,
@@ -337,13 +337,13 @@ st.markdown("""
         color: var(--muted); padding: 16px 12px 4px;
     }
 
-    /* Itens do menu: texto simples; o ativo ganha régua coral à esquerda e texto em negrito */
+    /* Itens do menu: texto simples; o ativo ganha régua azul à esquerda e texto em negrito */
     [data-testid="stSidebar"] .stButton > button {
         justify-content: flex-start; min-height: 34px; padding: 6px 12px; border: none !important;
         border-radius: 0 !important; background: transparent !important;
     }
     [data-testid="stSidebar"] .stButton > button[kind="tertiary"] { color: var(--subtle) !important; }
-    [data-testid="stSidebar"] .stButton > button[kind="tertiary"]:hover { color: var(--heading) !important; background: rgba(20, 33, 61, 0.04) !important; }
+    [data-testid="stSidebar"] .stButton > button[kind="tertiary"]:hover { color: var(--heading) !important; background: rgba(15, 35, 71, 0.04) !important; }
     [data-testid="stSidebar"] .stButton > button[kind="primary"] {
         background: transparent !important; color: var(--heading) !important;
         box-shadow: inset 3px 0 0 var(--accent); font-weight: 600 !important;
@@ -361,7 +361,7 @@ st.markdown("""
     .perfil-topo { display: flex; align-items: center; gap: 10px; }
     .avatar {
         width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--ink);
-        color: #F7F5F0; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px;
+        color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px;
         letter-spacing: 0.02em;
     }
     .perfil-nome { color: var(--heading); font-weight: 600; line-height: 18px; }
@@ -383,7 +383,7 @@ st.markdown("""
     [data-testid="stSidebar"] .st-key-perfil_sair button:hover * { color: var(--heading) !important; }
     /* Atalho de compartilhar: a ação do perfil em destaque */
     [data-testid="stSidebar"] .st-key-perfil_compartilhar button {
-        justify-content: center; background: var(--ink) !important; min-height: 34px; margin: 0 12px 6px;
+        justify-content: center; background: var(--accent) !important; min-height: 34px; margin: 0 12px 6px;
         padding: 4px 8px !important; gap: 6px; border-radius: 4px !important; width: calc(100% - 24px) !important;
     }
     [data-testid="stSidebar"] .st-key-perfil_compartilhar button > div { justify-content: center; }
@@ -1776,20 +1776,20 @@ elif pagina == "Histórico & Estatísticas":
             probs = [p['probabilidade'] * 100 for p in predicoes_usuario]
 
             fig, ax = plt.subplots(figsize=(10, 4))
-            ax.hist(probs, bins=20, color='#1F4E79', alpha=0.85, edgecolor='#F7F5F0')
+            ax.hist(probs, bins=20, color='#1D5FD1', alpha=0.85, edgecolor='#FFFFFF')
             ax.set_xlabel('Probabilidade de Diabetes (%)', fontsize=11)
             ax.set_ylabel('Frequência', fontsize=11)
-            ax.grid(axis='y', color='#E9E4DA')
+            ax.grid(axis='y', color='#EDF1F6')
             ax.set_axisbelow(True)
-            ax.set_facecolor('#F7F5F0')
-            fig.patch.set_facecolor('#F7F5F0')
+            ax.set_facecolor('#FFFFFF')
+            fig.patch.set_facecolor('#FFFFFF')
             for lado in ('top', 'right'):
                 ax.spines[lado].set_visible(False)
             for lado in ('left', 'bottom'):
-                ax.spines[lado].set_color('#CBC3B4')
-            ax.tick_params(colors='#556070')
-            ax.xaxis.label.set_color('#556070')
-            ax.yaxis.label.set_color('#556070')
+                ax.spines[lado].set_color('#CBD3DE')
+            ax.tick_params(colors='#52627A')
+            ax.xaxis.label.set_color('#52627A')
+            ax.yaxis.label.set_color('#52627A')
 
             st.pyplot(fig)
             plt.close()

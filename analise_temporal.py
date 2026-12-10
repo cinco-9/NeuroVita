@@ -11,8 +11,8 @@ import matplotlib.dates as mdates
 import pandas as pd
 
 # Paleta do tema claro (.streamlit/config.toml)
-PAPEL, TINTA, TEXTO, GRADE, REGUA = "#F7F5F0", "#14213D", "#556070", "#E9E4DA", "#CBC3B4"
-COR_MODELO = {'clinico': "#1F4E79", 'comportamental': "#C8482A"}
+PAPEL, TINTA, TEXTO, GRADE, REGUA = "#FFFFFF", "#0F2347", "#52627A", "#EDF1F6", "#CBD3DE"
+COR_MODELO = {'clinico': "#1D5FD1", 'comportamental': "#E08A1E"}
 NOME_MODELO = {'clinico': "Exames (Random Forest)", 'comportamental': "Questionário (XGBoost)"}
 COR_BAIXO, COR_ELEVADO = "#1E6B45", "#A3241A"
 

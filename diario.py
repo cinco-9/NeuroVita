@@ -17,8 +17,8 @@ import streamlit as st
 import alimentos
 from supabase_db import db as supabase_db
 
-COR_DESTAQUE = "#1F4E79"   # azul-marinho do tema claro (.streamlit/config.toml)
-COR_REFERENCIA = "#7D8591"
+COR_DESTAQUE = "#1D5FD1"   # azul-marinho do tema claro (.streamlit/config.toml)
+COR_REFERENCIA = "#7A879A"
 
 
 def hoje() -> date:
