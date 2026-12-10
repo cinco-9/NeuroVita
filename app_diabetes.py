@@ -8,7 +8,6 @@ Autor: David Reis
 import streamlit as st
 import pandas as pd
 import numpy as np
-import xgboost as xgb
 # import lightgbm as lgb  # Desabilitado para economizar RAM
 # from catboost import CatBoostClassifier  # Desabilitado para economizar RAM
 import matplotlib.pyplot as plt
@@ -26,6 +25,7 @@ from supabase_db import db as supabase_db
 from auth import auth, SENHA_MINIMA
 from privacidade import TERMO_PRIVACIDADE
 import diario
+import modelos
 import medico
 from medico import UFS
 from pdf_generator import gerar_relatorio_predicao
@@ -347,43 +347,9 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# Modelos em JSON nativo do XGBoost, carregados pelo Booster: não dependem de pickle nem do scikit-learn,
-# cujas versões variam entre esta máquina e o Streamlit Cloud
-@st.cache_resource
-def carregar_modelo(nome):
-    """Devolve (modelo, meta) de <nome>.json / <nome>_meta.json; meta['tipo'] = 'xgboost' ou 'random_forest'"""
-    with open(f'{nome}_meta.json', encoding='utf-8') as f:
-        meta = json.load(f)
-    if meta['tipo'] == 'xgboost':
-        modelo = xgb.Booster()
-        modelo.load_model(f'{nome}.json')
-    else:
-        with open(f'{nome}.json', encoding='utf-8') as f:
-            modelo = [{k: np.array(v) for k, v in arvore.items()} for arvore in json.load(f)['arvores']]
-    return modelo, meta
-
-
-def prever_probabilidade(modelo, meta, linha):
-    """Probabilidade de diabetes para um dict {feature: valor}"""
-    x = np.array([linha[f] for f in meta['features']], dtype=float)
-    if meta['tipo'] == 'xgboost':
-        nomes = meta['features'] if modelo.feature_names else None
-        return float(modelo.predict(xgb.DMatrix(x[None, :], feature_names=nomes))[0])
-
-    # Random Forest exportado por otimizar_modelo_clinico.py: mesma sequência do pipeline de treino
-    for i, f in enumerate(meta['features']):
-        if f in meta['zero_e_ausente'] and x[i] == 0:
-            x[i] = np.nan  # no dataset Pima, zero nesses exames significa "não medido"
-    x = np.where(np.isnan(x), meta['imputer_medianas'], x)
-    # O scikit-learn arredonda a entrada para float32 e compara com os limites em float64
-    z = ((x - meta['scaler_media']) / meta['scaler_escala']).astype(np.float32).astype(np.float64)
-    total = 0.0
-    for a in modelo:
-        no = 0
-        while a['esquerda'][no] != -1:
-            no = a['esquerda'][no] if z[a['variavel'][no]] <= a['limite'][no] else a['direita'][no]
-        total += a['prob'][no]
-    return float(total / len(modelo))
+# Carregados uma vez por processo; o cálculo fica em modelos.py (sem Streamlit, usado também por dados_demo.py)
+carregar_modelo = st.cache_resource(modelos.carregar_modelo)
+prever_probabilidade = modelos.prever_probabilidade
 
 
 # ============================================================================
@@ -1482,8 +1448,7 @@ elif pagina == "Modelo Comportamental":
 
     if analisar:
         modelo_comp, meta_comp = carregar_modelo('modelo_comportamental')
-        # BRFSS codifica idade em faixas: 1 = 18-24, 2 = 25-29, ..., 13 = 80+
-        faixa_idade = 1 if idade_brfss < 25 else min(13, (idade_brfss - 25) // 5 + 2)
+        faixa_idade = modelos.faixa_idade_brfss(idade_brfss)
         entrada = {
             'HighBP': int(high_bp == "Sim"),
             'HighChol': int(high_chol == "Sim"),

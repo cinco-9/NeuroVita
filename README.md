@@ -118,10 +118,12 @@ O app abre em http://localhost:8501. Deploy no Streamlit Cloud: [DEPLOY_STREAMLI
 
 ### Contas de demonstração
 
-`dados_demo.py` cria duas contas fictícias: a paciente `paciente.demo@example.com` (perfil, 3 avaliações de risco e
-7 dias de diário) e o médico `medico.demo@example.com`, que já tem acesso à paciente. As datas acompanham o dia em que
-o script roda e, rodando de novo, os dados das contas demo são recriados sem mexer nas outras contas. Ele precisa da
-chave `service_role` (Supabase > Project Settings > API Keys), que nunca deve ir para o app nem para o Git:
+`dados_demo.py` cria contas fictícias para testar e apresentar o app: o médico `medico.demo@example.com` e seis
+pacientes que compartilham os dados com ele, com perfis diferentes (diabetes descompensado, hipoglicemias, pré-diabetes,
+saudável, sem diário...). São até 90 dias de diário, gerados com semente fixa, e avaliações de risco cuja probabilidade é
+calculada pelos próprios modelos do app. As datas acompanham o dia em que o script roda e, rodando de novo, os dados das
+contas demo são recriados sem mexer nas outras contas. Ele precisa da chave `service_role` (Supabase > Project Settings >
+API Keys), que nunca deve ir para o app nem para o Git; `DEMO_SENHA` define a senha de todas as contas demo:
 
 ```bash
 python dados_demo.py --simular   # mostra o que seria gravado, sem conectar
@@ -154,7 +156,8 @@ supabase_db.py                   Acesso ao banco (uma conexão por sessão de us
 pdf_generator.py                 Relatório em PDF
 gauge_component.py               Medidor de risco (versão anterior da tela de resultado, não usado)
 analise_temporal.py              Gráficos do histórico
-dados_demo.py                    Contas de demonstração (paciente e médico fictícios)
+modelos.py                       Carregamento dos modelos e cálculo da probabilidade (sem Streamlit)
+dados_demo.py                    Contas de demonstração (médico e seis pacientes fictícios)
 modelo_*.json                    Modelos treinados e metadados (features, limiar, imputação, normalização)
 otimizar_modelo_clinico.py       Seleção e treino do modelo clínico (validação cruzada aninhada)
 melhorar_precisao.py             Experimento anterior do modelo clínico (histórico)
