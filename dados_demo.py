@@ -379,7 +379,8 @@ def _hora_registro(tipo: str, dados: dict) -> tuple:
     if tipo == 'refeicao':
         return HORA_REFEICAO.get(dados.get('refeicao'), (12, 0))
     if tipo == 'glicemia':
-        return {'Jejum': (6, 50), '2 horas após refeição': (14, 30), 'Antes de dormir': (22, 30)}.get(
+        return {'Jejum': (6, 50), 'Antes de refeição': (12, 15), '2 horas após refeição': (14, 30),
+                'Antes de dormir': (22, 30)}.get(
             dados.get('momento'), (11, 0))
     return HORA_TIPO.get(tipo, (12, 0))
 
