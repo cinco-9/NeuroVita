@@ -1656,24 +1656,32 @@ elif pagina == "Histórico & Estatísticas":
             st.markdown("### Evolução do Risco")
             
             try:
-                stats = calcular_estatisticas_evolucao(predicoes_usuario)
-                
-                col1, col2, col3 = st.columns(3)
-                with col1:
-                    st.metric("Primeira Avaliação", f"{stats['primeira_prob']*100:.1f}%")
-                with col2:
-                    st.metric("Última Avaliação", f"{stats['ultima_prob']*100:.1f}%")
-                with col3:
-                    delta = stats['diferenca_absoluta']
-                    st.metric("Mudança", f"{abs(delta):.1f}%", 
-                             delta=f"{delta:.1f}%")
-                
-                if stats['melhorou']:
-                    st.success("Parabéns! Seu risco diminuiu!")
-                elif stats['piorou']:
-                    st.warning("Atenção! Seu risco aumentou. Consulte um médico.")
+                # Os dois modelos têm escalas diferentes: a comparação usa só avaliações do mesmo
+                # modelo da mais recente (o gráfico de evolução abaixo mostra os dois, em linhas separadas)
+                tipo_recente = max(predicoes_usuario, key=lambda p: p['created_at'])['tipo_modelo']
+                mesmo_modelo = [p for p in predicoes_usuario if p['tipo_modelo'] == tipo_recente]
+                stats = calcular_estatisticas_evolucao(mesmo_modelo)
+
+                if stats:
+                    st.caption(f"Primeira e última avaliação {'com exames' if tipo_recente == 'clinico' else 'pelo questionário'} "
+                               f"({stats['total_predicoes']} no total).")
+                    col1, col2, col3 = st.columns(3)
+                    with col1:
+                        st.metric("Primeira Avaliação", f"{stats['primeira_prob']:.1f}%")
+                    with col2:
+                        st.metric("Última Avaliação", f"{stats['ultima_prob']:.1f}%")
+                    with col3:
+                        delta = stats['diferenca_absoluta']
+                        st.metric("Mudança", f"{abs(delta):.1f} p.p.", delta=f"{delta:.1f} p.p.", delta_color="inverse")
+
+                    if stats['estavel']:
+                        st.info("Seu risco está estável. Continue monitorando!")
+                    elif stats['melhorou']:
+                        st.success("Parabéns! Seu risco diminuiu!")
+                    else:
+                        st.warning("Atenção! Seu risco aumentou. Consulte um médico.")
                 else:
-                    st.info("Seu risco está estável. Continue monitorando!")
+                    st.caption("Faça mais uma avaliação do mesmo tipo para comparar a evolução do risco.")
                 
                 # Gráficos de evolução
                 try:
@@ -1682,12 +1690,13 @@ elif pagina == "Histórico & Estatísticas":
                 except Exception as e:
                     st.warning(f"Gráfico de evolução: {e}")
 
-                try:
-                    img_progresso = criar_grafico_progresso(predicoes_usuario)
-                    st.markdown("### Comparação: Antes vs Agora")
-                    st.image(img_progresso, width="stretch")
-                except Exception as e:
-                    st.warning(f"Gráfico de progresso: {e}")
+                if stats:
+                    try:
+                        img_progresso = criar_grafico_progresso(mesmo_modelo)
+                        st.markdown("### Comparação: Antes vs Agora")
+                        st.image(img_progresso, width="stretch")
+                    except Exception as e:
+                        st.warning(f"Gráfico de progresso: {e}")
 
             except Exception as e:
                 st.warning(f"Análise temporal indisponível: {e}")

@@ -36,6 +36,7 @@ import streamlit  # noqa: E402,F401  (configura os loggers do Streamlit antes do
 logging.getLogger('streamlit.runtime.caching.cache_data_api').setLevel(logging.ERROR)
 import alimentos  # noqa: E402
 import modelos  # noqa: E402
+from privacidade import VERSAO_TERMO  # noqa: E402
 
 FUSO_BR = timezone(timedelta(hours=-3))  # Brasília, sem horário de verão desde 2019
 DIAS = 90                                # o maior período dos painéis
@@ -406,6 +407,9 @@ def _achar_usuario(admin, email: str):
 
 def garantir_conta(admin, email: str, meta: dict, senha: str) -> str:
     """Cria a conta confirmada ou atualiza a existente; devolve o id"""
+    # Contas fictícias já entram com o termo aceito, para a demonstração não parar na tela de privacidade
+    meta = {**meta, 'consentimento_versao': VERSAO_TERMO,
+            'consentimento_em': datetime.now(timezone.utc).isoformat()}
     atributos = {'user_metadata': meta, 'email_confirm': True}
     if senha:
         atributos['password'] = senha
