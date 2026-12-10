@@ -4,173 +4,92 @@ MÓDULO DE ANÁLISE TEMPORAL
 Gera gráficos de evolução do risco ao longo do tempo
 """
 
+import json
+
 import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
 import pandas as pd
-import numpy as np
-from datetime import datetime
 
-def criar_grafico_evolucao(predicoes_usuario, nome_arquivo='evolucao_risco.png'):
-    """
-    Cria gráfico mostrando evolução do risco ao longo do tempo
-
-    Args:
-        predicoes_usuario: Lista de dicionários com predições do usuário
-                          [{created_at, probabilidade, resultado, tipo_modelo}, ...]
-        nome_arquivo: Nome do arquivo para salvar
-
-    Returns:
-        Caminho do arquivo gerado ou None se não houver dados suficientes
-    """
-
-    if len(predicoes_usuario) < 2:
-        return None  # Precisa de pelo menos 2 predições
-
-    # Converter para DataFrame
-    df = pd.DataFrame(predicoes_usuario)
-
-    # Converter created_at para datetime
-    df['data'] = pd.to_datetime(df['created_at'])
-    df = df.sort_values('data')
-
-    # Criar figura
-    fig, ax = plt.subplots(figsize=(12, 6))
-
-    # Separar por tipo de modelo
-    clinico = df[df['tipo_modelo'] == 'clinico']
-    comportamental = df[df['tipo_modelo'] == 'comportamental']
-
-    # Plotar linhas
-    if len(clinico) > 0:
-        ax.plot(clinico['data'], clinico['probabilidade'] * 100,
-               marker='o', linestyle='-', linewidth=2.5, markersize=10,
-               color='#1E88E5', label='Modelo Clínico', alpha=0.8)
-
-    if len(comportamental) > 0:
-        ax.plot(comportamental['data'], comportamental['probabilidade'] * 100,
-               marker='s', linestyle='--', linewidth=2.5, markersize=10,
-               color='#E53935', label='Modelo Comportamental', alpha=0.8)
-
-    # Linha de threshold (35%)
-    ax.axhline(y=35, color='orange', linestyle='--', linewidth=2,
-              label='Threshold (35%)', alpha=0.7)
-
-    # Zona de risco (acima de 35%)
-    ax.axhspan(35, 100, color='red', alpha=0.1, label='Zona de Alto Risco')
-
-    # Zona segura (abaixo de 35%)
-    ax.axhspan(0, 35, color='green', alpha=0.1, label='Zona de Baixo Risco')
-
-    # Formatação
-    ax.set_xlabel('Data', fontsize=12, fontweight='bold')
-    ax.set_ylabel('Probabilidade de Diabetes (%)', fontsize=12, fontweight='bold')
-    ax.set_title('Evolução do Risco de Diabetes ao Longo do Tempo',
-                fontsize=14, fontweight='bold', pad=20)
-    ax.legend(loc='best', frameon=True, shadow=True)
-    ax.grid(True, alpha=0.3, linestyle=':', linewidth=0.8)
-
-    # Limites
-    ax.set_ylim(0, 100)
-
-    # Formato de data no eixo X
-    fig.autofmt_xdate()
-
-    plt.tight_layout()
-    plt.savefig(nome_arquivo, dpi=150, bbox_inches='tight', facecolor='white')
-    plt.close()
-
-    return nome_arquivo
+# Paleta do tema claro (.streamlit/config.toml)
+PAPEL, TINTA, TEXTO, GRADE, REGUA = "#F7F5F0", "#14213D", "#556070", "#E9E4DA", "#CBC3B4"
+COR_MODELO = {'clinico': "#1F4E79", 'comportamental': "#C8482A"}
+NOME_MODELO = {'clinico': "Exames (Random Forest)", 'comportamental': "Questionário (XGBoost)"}
+COR_BAIXO, COR_ELEVADO = "#1E6B45", "#A3241A"
 
 
-def criar_grafico_progresso(predicoes_usuario, nome_arquivo='progresso.png'):
-    """
-    Cria gráfico de barras mostrando progresso (primeira vs última predição)
+def _limiar(tipo_modelo):
+    """Limiar de risco elevado do modelo (o mesmo que o app usa para classificar)"""
+    with open(f'modelo_{tipo_modelo}_meta.json', encoding='utf-8') as f:
+        return json.load(f)['threshold'] * 100
 
-    Args:
-        predicoes_usuario: Lista de predições
-        nome_arquivo: Nome do arquivo
 
-    Returns:
-        Caminho do arquivo ou None
-    """
+def _eixos(fig, ax):
+    fig.patch.set_facecolor(PAPEL)
+    ax.set_facecolor(PAPEL)
+    for lado in ('top', 'right'):
+        ax.spines[lado].set_visible(False)
+    for lado in ('left', 'bottom'):
+        ax.spines[lado].set_color(REGUA)
+    ax.tick_params(colors=TEXTO, labelsize=10)
+    ax.grid(axis='y', color=GRADE, linewidth=1)
+    ax.set_axisbelow(True)
 
+
+def criar_grafico_evolucao(predicoes_usuario):
+    """Figura com a probabilidade de cada avaliação ao longo do tempo, uma linha por modelo,
+    com o limiar de risco elevado de cada modelo tracejado na mesma cor. None se houver menos de 2."""
     if len(predicoes_usuario) < 2:
         return None
-
-    # Converter para DataFrame e ordenar
     df = pd.DataFrame(predicoes_usuario)
-    df['data'] = pd.to_datetime(df['created_at'])
+    df['data'] = pd.to_datetime(df['created_at'], utc=True).dt.tz_convert('America/Sao_Paulo').dt.tz_localize(None)
     df = df.sort_values('data')
 
-    # Primeira e última predição
-    primeira = df.iloc[0]
-    ultima = df.iloc[-1]
+    fig, ax = plt.subplots(figsize=(10, 4.2))
+    _eixos(fig, ax)
+    for tipo, grupo in df.groupby('tipo_modelo'):
+        cor = COR_MODELO.get(tipo, TINTA)
+        ax.plot(grupo['data'], grupo['probabilidade'] * 100, marker='o', linewidth=2, markersize=7,
+                color=cor, label=NOME_MODELO.get(tipo, tipo))
+        limiar = _limiar(tipo)
+        ax.axhline(limiar, color=cor, linestyle=(0, (4, 4)), linewidth=1, alpha=0.7)
+        ax.annotate(f"limiar {limiar:.0f}%", xy=(1, limiar), xycoords=('axes fraction', 'data'),
+                    xytext=(-4, 4), textcoords='offset points', ha='right', fontsize=9, color=cor)
+    ax.set_ylabel('Probabilidade (%)', color=TEXTO, fontsize=10)
+    ax.set_ylim(0, 100)
+    ax.xaxis.set_major_formatter(mdates.DateFormatter('%d/%m'))
+    ax.legend(loc='upper left', frameon=False, fontsize=10, labelcolor=TINTA)
+    fig.tight_layout()
+    return fig
 
-    # Criar figura
-    fig, ax = plt.subplots(figsize=(10, 6))
 
-    # Dados
-    categorias = ['Primeira Avaliação\n' + primeira['data'].strftime('%d/%m/%Y'),
-                  'Avaliação Atual\n' + ultima['data'].strftime('%d/%m/%Y')]
+def criar_grafico_progresso(predicoes_usuario):
+    """Figura com a primeira e a última avaliação (do mesmo modelo), coloridas pelo resultado
+    em relação ao limiar do modelo. None se houver menos de 2."""
+    if len(predicoes_usuario) < 2:
+        return None
+    df = pd.DataFrame(predicoes_usuario)
+    df['data'] = pd.to_datetime(df['created_at'], utc=True).dt.tz_convert('America/Sao_Paulo').dt.tz_localize(None)
+    df = df.sort_values('data')
+    primeira, ultima = df.iloc[0], df.iloc[-1]
+    limiar = _limiar(ultima['tipo_modelo'])
+
+    rotulos = [f"Primeira\n{primeira['data']:%d/%m/%Y}", f"Última\n{ultima['data']:%d/%m/%Y}"]
     valores = [primeira['probabilidade'] * 100, ultima['probabilidade'] * 100]
+    cores = [COR_ELEVADO if v >= limiar else COR_BAIXO for v in valores]
 
-    # Cores baseadas no risco
-    cores = []
-    for v in valores:
-        if v < 25:
-            cores.append('#4CAF50')  # Verde
-        elif v < 50:
-            cores.append('#FFC107')  # Amarelo
-        elif v < 75:
-            cores.append('#FF9800')  # Laranja
-        else:
-            cores.append('#F44336')  # Vermelho
-
-    # Criar barras
-    bars = ax.bar(categorias, valores, color=cores, alpha=0.8, edgecolor='black', linewidth=2)
-
-    # Adicionar valores nas barras
-    for bar in bars:
-        height = bar.get_height()
-        ax.text(bar.get_x() + bar.get_width()/2., height,
-               f'{height:.1f}%',
-               ha='center', va='bottom', fontsize=16, fontweight='bold')
-
-    # Linha de threshold
-    ax.axhline(y=35, color='orange', linestyle='--', linewidth=2, label='Threshold (35%)')
-
-    # Calcular diferença
-    diferenca = ultima['probabilidade'] - primeira['probabilidade']
-    if diferenca < 0:
-        seta = '↓'
-        cor_dif = 'green'
-        texto_dif = f'Redução de {abs(diferenca)*100:.1f}%'
-    elif diferenca > 0:
-        seta = '↑'
-        cor_dif = 'red'
-        texto_dif = f'Aumento de {diferenca*100:.1f}%'
-    else:
-        seta = '='
-        cor_dif = 'gray'
-        texto_dif = 'Sem alteração'
-
-    # Adicionar texto de diferença
-    ax.text(0.5, max(valores) + 10, f'{seta} {texto_dif}',
-           ha='center', fontsize=14, fontweight='bold', color=cor_dif,
-           transform=ax.transData)
-
-    # Formatação
-    ax.set_ylabel('Probabilidade de Diabetes (%)', fontsize=12, fontweight='bold')
-    ax.set_title('Comparação: Primeira vs Última Avaliação',
-                fontsize=14, fontweight='bold', pad=20)
-    ax.set_ylim(0, 110)
-    ax.grid(axis='y', alpha=0.3)
-    ax.legend()
-
-    plt.tight_layout()
-    plt.savefig(nome_arquivo, dpi=150, bbox_inches='tight', facecolor='white')
-    plt.close()
-
-    return nome_arquivo
+    fig, ax = plt.subplots(figsize=(7, 3.6))
+    _eixos(fig, ax)
+    barras = ax.bar(rotulos, valores, color=cores, width=0.5)
+    for barra, v in zip(barras, valores):
+        ax.text(barra.get_x() + barra.get_width() / 2, v + 2, f"{v:.1f}%".replace('.', ','),
+                ha='center', va='bottom', fontsize=13, fontweight='bold', color=TINTA, family='serif')
+    ax.axhline(limiar, color=TINTA, linestyle=(0, (4, 4)), linewidth=1)
+    ax.annotate(f"limiar {limiar:.0f}%", xy=(1, limiar), xycoords=('axes fraction', 'data'),
+                xytext=(-4, 4), textcoords='offset points', ha='right', fontsize=9, color=TINTA)
+    ax.set_ylim(0, 105)
+    ax.set_ylabel('Probabilidade (%)', color=TEXTO, fontsize=10)
+    fig.tight_layout()
+    return fig
 
 
 def calcular_estatisticas_evolucao(predicoes_usuario):
@@ -188,7 +107,7 @@ def calcular_estatisticas_evolucao(predicoes_usuario):
         return None
 
     df = pd.DataFrame(predicoes_usuario)
-    df['data'] = pd.to_datetime(df['created_at'])
+    df['data'] = pd.to_datetime(df['created_at'], utc=True).dt.tz_convert('America/Sao_Paulo').dt.tz_localize(None)
     df = df.sort_values('data')
 
     primeira = df.iloc[0]
@@ -211,39 +130,3 @@ def calcular_estatisticas_evolucao(predicoes_usuario):
         'piorou': diferenca > 0,
         'estavel': abs(diferenca) < 5
     }
-
-
-if __name__ == "__main__":
-    # Testar com dados simulados
-    predicoes_teste = [
-        {
-            'created_at': '2024-01-01T10:00:00',
-            'probabilidade': 0.65,
-            'resultado': 1,
-            'tipo_modelo': 'clinico'
-        },
-        {
-            'created_at': '2024-02-01T10:00:00',
-            'probabilidade': 0.55,
-            'resultado': 1,
-            'tipo_modelo': 'clinico'
-        },
-        {
-            'created_at': '2024-03-01T10:00:00',
-            'probabilidade': 0.45,
-            'resultado': 1,
-            'tipo_modelo': 'clinico'
-        },
-        {
-            'created_at': '2024-04-01T10:00:00',
-            'probabilidade': 0.30,
-            'resultado': 0,
-            'tipo_modelo': 'clinico'
-        }
-    ]
-
-    criar_grafico_evolucao(predicoes_teste, 'teste_evolucao.png')
-    criar_grafico_progresso(predicoes_teste, 'teste_progresso.png')
-    stats = calcular_estatisticas_evolucao(predicoes_teste)
-    print("Estatísticas:", stats)
-    print("Gráficos de teste criados!")

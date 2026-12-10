@@ -18,6 +18,7 @@ import re
 import tempfile
 import uuid
 from datetime import datetime
+from zoneinfo import ZoneInfo
 warnings.filterwarnings('ignore')
 
 # Importar módulos
@@ -42,49 +43,57 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Tema escuro inspirado no Atlassian Design System: superfícies em camadas, bordas discretas,
-# raio pequeno, tipografia Inter sem caixa alta, cor de destaque só em ações e estados ativos
+# Tema "clínico claro": fundo de papel, tinta azul-marinho e um único destaque coral. Títulos e números
+# em serifa (Source Serif 4), texto em IBM Plex Sans. Pouca caixa: listas com linhas finas, cartões só
+# onde há formulário ou resultado. As fontes são carregadas pelo tema (.streamlit/config.toml).
 st.markdown("""
 <style>
     :root {
-        --bg: #1D2125;
-        --sidebar: #161A1D;
-        --surface: #22272B;
-        --surface-2: #2C333A;
-        --border: rgba(166, 197, 226, 0.16);
-        --border-input: rgba(166, 197, 226, 0.24);
-        --text: #B6C2CF;
-        --heading: #DEE4EA;
-        --subtle: #9FADBC;
-        --muted: #8C9BAB;
-        --accent: #4fb9c4;
-        --accent-hover: #6cc8d1;
-        --accent-soft: rgba(79, 185, 196, 0.14);
-        --on-accent: #0e1f22;
-        --success-bg: #164B35;
-        --success: #7EE2B8;
-        --warning-bg: #533F04;
-        --warning: #F5CD47;
-        --danger-bg: #5D1F1A;
-        --danger: #FD9891;
-        --info-bg: #1C2B41;
-        --info: #85B8FF;
+        --bg: #F7F5F0;
+        --sidebar: #EFEBE3;
+        --surface: #FFFFFF;
+        --surface-2: #F0EDE6;
+        --border: #E3DED4;
+        --border-strong: #CBC3B4;
+        --border-input: #D6D0C4;
+        --text: #2B3445;
+        --heading: #14213D;
+        --subtle: #556070;
+        --muted: #7D8591;
+        --accent: #C8482A;
+        --accent-hover: #A93A20;
+        --accent-soft: rgba(200, 72, 42, 0.08);
+        --on-accent: #FFFFFF;
+        --ink: #14213D;
+        --success-bg: #E2F0E7;
+        --success: #1E6B45;
+        --warning-bg: #FAEFD7;
+        --warning: #8A5A00;
+        --danger-bg: #F9E1DC;
+        --danger: #A3241A;
+        --info-bg: #E3EAF4;
+        --info: #1F4E79;
+        --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
     }
 
     .stApp { background: var(--bg); }
 
     .block-container {
-        max-width: 1120px !important;
+        max-width: 1080px !important;
         padding-top: 3.5rem !important;  /* abaixo da barra do topo do Streamlit */
-        padding-bottom: 1.5rem !important;
+        padding-bottom: 2.5rem !important;
     }
 
     [data-testid="stVerticalBlock"] { gap: 0.75rem !important; }
 
-    h1, h2, h3, h4, h5 { color: var(--heading) !important; font-weight: 600 !important; letter-spacing: 0 !important; }
-    h2 { font-size: 20px !important; }
-    h3 { font-size: 16px !important; padding: 8px 0 0 !important; }
-    h4, h5 { font-size: 14px !important; }
+    h1, h2, h3, h4, h5 { color: var(--heading) !important; letter-spacing: -0.005em !important; }
+    h1, h2, h3 { font-family: var(--serif) !important; font-weight: 600 !important; }
+    h2 { font-size: 22px !important; }
+    h3 {
+        font-size: 19px !important; padding: 18px 0 8px !important; margin-bottom: 4px !important;
+        border-bottom: 1px solid var(--border-strong);
+    }
+    h4, h5 { font-size: 14px !important; font-weight: 600 !important; }
     p, li { font-size: 14px !important; }
     p { margin-bottom: 4px !important; }
 
@@ -95,19 +104,27 @@ st.markdown("""
     hr { border-color: var(--border) !important; margin: 8px 0 !important; }
 
     /* ---------- Cabeçalho das páginas ---------- */
-    .page-header { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; }
-    .page-header .eyebrow { font-size: 12px; color: var(--muted); }
-    .page-header .title { font-size: 24px; line-height: 32px; font-weight: 600; color: var(--heading); }
-    .page-header .subtitle { color: var(--subtle); font-size: 14px; }
+    .page-header { display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; }
+    .page-header .eyebrow {
+        font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent);
+    }
+    .page-header .title {
+        font-family: var(--serif); font-size: 34px; line-height: 40px; font-weight: 600; color: var(--heading);
+        letter-spacing: -0.01em;
+    }
+    .page-header .subtitle { color: var(--subtle); font-size: 15px; max-width: 640px; }
 
     /* ---------- Cards, etiquetas e listas ---------- */
     .card {
-        background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-        padding: 20px; display: flex; flex-direction: column; gap: 10px; height: 100%; box-sizing: border-box;
+        background: var(--surface); border: 1px solid var(--border); border-radius: 4px;
+        padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; height: 100%; box-sizing: border-box;
     }
-    .card-title { font-weight: 600; color: var(--heading); }
+    .card-title { font-weight: 600; color: var(--heading); font-size: 15px; }
     .card-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .card-big { font-size: 32px; line-height: 40px; font-weight: 600; color: var(--heading); }
+    .card-big {
+        font-family: var(--serif); font-size: 34px; line-height: 40px; font-weight: 600; color: var(--heading);
+        font-variant-numeric: lining-nums tabular-nums;
+    }
     .card-note { font-size: 12px; color: var(--muted); }
     .card-text { color: var(--text); font-size: 14px; line-height: 21px; }
 
@@ -117,63 +134,82 @@ st.markdown("""
     [data-testid="stElementContainer"]:only-child:has(.card) .stMarkdown > div,
     [data-testid="stElementContainer"]:only-child:has(.card) [data-testid="stMarkdownContainer"] { height: 100%; }
 
-    /* Números de destaque (painel do médico) */
-    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-    .kpi {
-        background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-        padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; position: relative; overflow: hidden;
+    /* Números de destaque: uma faixa entre duas réguas, sem caixas */
+    .kpis {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        border-top: 2px solid var(--ink); border-bottom: 1px solid var(--border-strong); margin: 4px 0 8px;
     }
-    .kpi span { font-size: 12px; color: var(--subtle); }
-    .kpi b { font-size: 28px; line-height: 34px; font-weight: 700; color: var(--heading); font-variant-numeric: tabular-nums; }
-    .kpi.alerta::before, .kpi.aviso::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
-    .kpi.alerta::before { background: var(--danger); }
+    .kpi { padding: 14px 20px 16px; display: flex; flex-direction: column-reverse; gap: 2px; border-left: 1px solid var(--border); }
+    .kpi:first-child { border-left: none; padding-left: 0; }
+    .kpi span { font-size: 12px; color: var(--subtle); line-height: 16px; }
+    .kpi b {
+        font-family: var(--serif); font-size: 40px; line-height: 46px; font-weight: 600; color: var(--heading);
+        font-variant-numeric: lining-nums tabular-nums;
+    }
     .kpi.alerta b { color: var(--danger); }
-    .kpi.aviso::before { background: var(--warning); }
     .kpi.aviso b { color: var(--warning); }
 
     /* Recomendações: cada item numa linha com marcador */
     .recs { display: flex; flex-direction: column; }
     .rec { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); }
     .rec:last-child { border-bottom: none; padding-bottom: 0; }
-    .rec .ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; margin-top: 7px; }
+    .rec .ponto { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; margin-top: 8px; }
     .rec div { font-size: 14px; line-height: 21px; color: var(--text); }
     .rec b { color: var(--heading); font-weight: 600; }
 
     /* Containers com key "card_*" viram cards (aceitam botões dentro, ao contrário do HTML puro) */
     [class*="st-key-card_"] {
-        background: var(--surface); border: 1px solid var(--border) !important; border-radius: 8px !important;
-        padding: 20px !important;
+        background: var(--surface); border: 1px solid var(--border) !important; border-radius: 4px !important;
+        padding: 20px 22px !important;
     }
     [class*="st-key-card_"] [data-testid="stVerticalBlock"] { gap: 10px !important; }
     [class*="st-key-card_"] .stButton:last-child { margin-top: auto; }
 
+    /* Lista "Precisam de atenção": linhas separadas por régua fina, sem caixa */
+    [class*="st-key-card_atencao_"] {
+        background: transparent !important; border: none !important; border-bottom: 1px solid var(--border) !important;
+        border-radius: 0 !important; padding: 12px 0 !important;
+    }
+    [class*="st-key-card_atencao_"]:hover { background: rgba(20, 33, 61, 0.03) !important; }
+    .linha-paciente { display: flex; align-items: center; gap: 16px; padding-left: 4px; }
+    .linha-paciente .risco {
+        font-family: var(--serif); font-size: 26px; line-height: 30px; font-weight: 600; width: 76px; flex: none;
+        font-variant-numeric: lining-nums tabular-nums; color: var(--heading);
+    }
+    .linha-paciente .risco.alto { color: var(--danger); }
+    .linha-paciente .risco small { font-family: "IBM Plex Sans", sans-serif; font-size: 11px; font-weight: 500; color: var(--muted); display: block; line-height: 14px; }
+    .linha-paciente .nome { color: var(--heading); font-weight: 600; font-size: 15px; }
+    .linha-paciente .detalhe { font-size: 13px; color: var(--subtle); margin-top: 2px; }
+    .linha-paciente .achados { font-size: 13px; color: var(--warning); font-weight: 600; white-space: nowrap; }
+
     /* Botão terciário fora do menu funciona como link */
     [data-testid="stMain"] .stButton > button[kind="tertiary"] {
-        color: var(--accent) !important; padding: 0 !important; min-height: 0; font-size: 13px;
+        color: var(--accent) !important; padding: 0 !important; min-height: 0; font-size: 13px; font-weight: 600 !important;
     }
     [data-testid="stMain"] .stButton > button[kind="tertiary"] * { color: var(--accent) !important; }
-    [data-testid="stMain"] .stButton > button[kind="tertiary"]:hover { text-decoration: underline; }
+    [data-testid="stMain"] .stButton > button[kind="tertiary"]:hover { text-decoration: underline; background: transparent !important; }
 
     /* Réguas coloridas (IMC, risco): o valor aparece como um marcador sobre as faixas */
-    .escala { position: relative; height: 10px; margin: 14px 0 4px; }
-    .escala .faixas { position: absolute; inset: 0; border-radius: 5px; overflow: hidden; }
-    .escala .faixas div { position: absolute; top: 0; bottom: 0; opacity: 0.85; }
+    .escala { position: relative; height: 8px; margin: 14px 0 4px; }
+    .escala .faixas { position: absolute; inset: 0; border-radius: 4px; overflow: hidden; }
+    .escala .faixas div { position: absolute; top: 0; bottom: 0; opacity: 0.55; }
     .escala .marcador {
-        position: absolute; top: 50%; width: 16px; height: 16px; border-radius: 50%; transform: translate(-50%, -50%);
-        background: var(--heading); border: 3px solid var(--bg); box-shadow: 0 0 0 1px var(--heading);
+        position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; transform: translate(-50%, -50%);
+        background: var(--ink); border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--ink);
     }
     .escala-rotulos { position: relative; height: 14px; font-size: 11px; color: var(--muted); }
     .escala-rotulos span { position: absolute; transform: translateX(-50%); }
     .escala-legenda { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
     .escala-legenda i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
     .significado {
-        background: var(--bg); border-radius: 6px; padding: 12px 14px; color: var(--text); font-size: 14px; line-height: 21px;
+        background: var(--bg); border-left: 3px solid var(--border-strong); padding: 12px 14px;
+        color: var(--text); font-size: 14px; line-height: 21px;
     }
     .significado b { color: var(--heading); }
 
     .estado {
-        width: 24px; height: 24px; flex: none; border-radius: 50%; display: flex; align-items: center;
-        justify-content: center; font-size: 13px; font-weight: 700;
+        width: 22px; height: 22px; flex: none; border-radius: 50%; display: flex; align-items: center;
+        justify-content: center; font-size: 12px; font-weight: 700;
     }
     .estado.success { background: var(--success-bg); color: var(--success); }
     .estado.warning { background: var(--warning-bg); color: var(--warning); }
@@ -182,26 +218,26 @@ st.markdown("""
     .estado.neutral { background: var(--surface-2); color: var(--muted); }
 
     /* Card do próximo passo: a ação recomendada fica em destaque */
-    .st-key-card_passo { background: var(--accent-soft) !important; border-color: rgba(79, 185, 196, 0.45) !important; }
+    .st-key-card_passo { background: var(--surface) !important; border: 1px solid var(--border) !important; border-top: 3px solid var(--accent) !important; }
 
     .progresso { height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; margin: 2px 0 4px; }
     .progresso div { height: 100%; background: var(--success); }
 
-    .tecnico { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-    .tecnico div { background: var(--bg); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
-    .tecnico span { font-size: 11px; color: var(--muted); }
-    .tecnico b { color: var(--heading); font-size: 15px; font-variant-numeric: tabular-nums; }
+    .tecnico { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; border-top: 1px solid var(--border); }
+    .tecnico div { padding: 10px 14px 10px 0; display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid var(--border); }
+    .tecnico > div > span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .tecnico b { color: var(--heading); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
     .tabela code { font-size: 12px; color: var(--subtle); background: transparent; }
 
     .lozenge {
-        display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase;
-        letter-spacing: 0.04em; padding: 2px 6px; border-radius: 3px; white-space: nowrap;
+        display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+        white-space: nowrap; line-height: 18px;
     }
     .lozenge.success { background: var(--success-bg); color: var(--success); }
     .lozenge.warning { background: var(--warning-bg); color: var(--warning); }
     .lozenge.danger { background: var(--danger-bg); color: var(--danger); }
     .lozenge.info { background: var(--info-bg); color: var(--info); }
-    .lozenge.neutral { background: var(--surface-2); color: var(--text); }
+    .lozenge.neutral { background: var(--surface-2); color: var(--subtle); }
 
     .fatores { display: flex; flex-direction: column; }
     .fator {
@@ -214,8 +250,8 @@ st.markdown("""
 
     .tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
     .tabela th {
-        text-align: left; font-size: 12px; font-weight: 600; color: var(--subtle);
-        padding: 10px 16px; border-bottom: 1px solid var(--border);
+        text-align: left; font-size: 11px; font-weight: 600; color: var(--subtle); text-transform: uppercase;
+        letter-spacing: 0.06em; padding: 10px 16px; border-bottom: 1px solid var(--border-strong);
     }
     .tabela td { padding: 12px 16px; border-bottom: 1px solid var(--border); color: var(--text); }
     .tabela tr:last-child td { border-bottom: none; }
@@ -225,29 +261,45 @@ st.markdown("""
 
     /* Ícone de link que o Streamlit põe ao lado dos títulos */
     [data-testid="stHeaderActionElements"] { display: none !important; }
-    .tabela-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; }
+    .tabela-card { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; overflow-x: auto; }
 
     /* ---------- Resultado da avaliação ---------- */
-    .risco-prob { font-size: 40px; line-height: 48px; font-weight: 600; color: var(--heading); }
+    .risco-prob {
+        font-family: var(--serif); font-size: 48px; line-height: 54px; font-weight: 600; color: var(--heading);
+        font-variant-numeric: lining-nums tabular-nums;
+    }
     .risco-barra { position: relative; height: 8px; border-radius: 4px; background: var(--surface-2); margin: 18px 0 6px; }
     .risco-barra .preenchido { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
-    .risco-barra .limite { position: absolute; top: -6px; bottom: -6px; width: 2px; background: var(--heading); }
+    .risco-barra .limite { position: absolute; top: -6px; bottom: -6px; width: 2px; background: var(--ink); }
     .risco-legenda { position: relative; height: 16px; font-size: 12px; color: var(--muted); }
     .risco-legenda span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 
+    /* Métricas do Streamlit (st.metric) no mesmo estilo dos números de destaque */
+    [data-testid="stMetricLabel"] p { font-size: 12px !important; color: var(--subtle) !important; }
+    [data-testid="stMetricValue"], [data-testid="stMetricValue"] div, [data-testid="stMetricValue"] p {
+        font-family: var(--serif) !important; font-size: 34px !important; line-height: 40px !important;
+        font-weight: 600 !important; color: var(--heading) !important;
+    }
+    [data-testid="stMetricDelta"] p { font-size: 13px !important; }
+
     /* ---------- Botões ---------- */
     .stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {
-        border-radius: 6px !important; font-weight: 500 !important; min-height: 38px;
-        transition: background 0.15s ease, border-color 0.15s ease;
+        border-radius: 4px !important; font-weight: 500 !important; min-height: 38px;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
-    .stButton > button:hover, .stDownloadButton > button:hover { border-color: var(--accent); color: var(--heading); }
+    .stButton > button[kind="secondary"], .stDownloadButton > button {
+        background: var(--surface) !important; border: 1px solid var(--border-strong) !important; color: var(--heading) !important;
+    }
+    .stButton > button[kind="secondary"]:hover, .stDownloadButton > button:hover {
+        border-color: var(--ink) !important; color: var(--ink) !important;
+    }
 
     button[kind="primary"], button[kind="primaryFormSubmit"] {
-        background: var(--accent) !important; border: none !important;
+        background: var(--ink) !important; border: none !important;
         color: var(--on-accent) !important; font-weight: 600 !important;
     }
     button[kind="primary"] *, button[kind="primaryFormSubmit"] * { color: var(--on-accent) !important; }
-    button[kind="primary"]:hover, button[kind="primaryFormSubmit"]:hover { background: var(--accent-hover) !important; }
+    button[kind="primary"]:hover, button[kind="primaryFormSubmit"]:hover { background: #22325A !important; }
 
     /* ---------- Campos ---------- */
     .stTextInput label, .stNumberInput label, .stSelectbox label, .stTextArea label,
@@ -258,90 +310,93 @@ st.markdown("""
 
     [data-testid="stForm"] {
         background: var(--surface) !important; border: 1px solid var(--border) !important;
-        border-radius: 8px !important; padding: 20px !important;
+        border-radius: 4px !important; padding: 20px 22px !important;
     }
-    [data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"]) { border-radius: 8px; }
+    [data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"]) { border-radius: 4px; }
 
     /* ---------- Abas ---------- */
-    .stTabs [data-baseweb="tab-list"] { gap: 4px; border-bottom: 1px solid var(--border); }
-    .stTabs [data-baseweb="tab"] { padding: 10px 12px !important; color: var(--subtle) !important; font-weight: 500 !important; }
-    .stTabs [data-baseweb="tab"][aria-selected="true"] { color: var(--accent) !important; font-weight: 600 !important; }
+    .stTabs [data-baseweb="tab-list"] { gap: 8px; border-bottom: 1px solid var(--border-strong); }
+    .stTabs [data-baseweb="tab"] { padding: 10px 4px !important; color: var(--subtle) !important; font-weight: 500 !important; }
+    .stTabs [data-baseweb="tab"][aria-selected="true"] { color: var(--heading) !important; font-weight: 600 !important; }
+    .stTabs [data-baseweb="tab-highlight"] { background: var(--accent) !important; }
 
     /* ---------- Avisos ---------- */
-    [data-testid="stAlertContainer"] { border-radius: 6px !important; }
+    [data-testid="stAlertContainer"] { border-radius: 4px !important; }
 
     /* ---------- Menu lateral ---------- */
     [data-testid="stSidebar"] { background: var(--sidebar); border-right: 1px solid var(--border); }
     [data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 2px !important; }
 
-    .marca { display: flex; align-items: center; gap: 10px; padding: 0 8px 16px; }
-    .marca .logo {
-        width: 34px; height: 34px; border-radius: 10px; background: rgba(90, 169, 255, 0.14);
-        display: flex; align-items: center; justify-content: center; flex: none;
-    }
-    .marca .nome { font-weight: 600; color: var(--heading); font-size: 14px; line-height: 18px; }
+    .marca { display: flex; flex-direction: column; gap: 2px; padding: 0 12px 18px; border-bottom: 1px solid var(--border-strong); margin-bottom: 6px; }
+    .marca .nome { font-family: var(--serif); font-weight: 600; color: var(--heading); font-size: 21px; line-height: 26px; letter-spacing: -0.01em; }
+    .marca .nome i { font-style: normal; color: var(--accent); }
     .marca .desc { font-size: 12px; color: var(--muted); }
 
     .grupo-menu {
-        font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-        color: var(--muted); padding: 14px 12px 4px;
+        font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+        color: var(--muted); padding: 16px 12px 4px;
     }
 
-    /* Itens do menu: botões terciários alinhados à esquerda; o ativo é primário com fundo suave */
+    /* Itens do menu: texto simples; o ativo ganha régua coral à esquerda e texto em negrito */
     [data-testid="stSidebar"] .stButton > button {
-        justify-content: flex-start; min-height: 36px; padding: 6px 12px; border: none !important;
+        justify-content: flex-start; min-height: 34px; padding: 6px 12px; border: none !important;
+        border-radius: 0 !important; background: transparent !important;
     }
-    [data-testid="stSidebar"] .stButton > button[kind="tertiary"] { color: var(--text) !important; }
-    [data-testid="stSidebar"] .stButton > button[kind="tertiary"]:hover { background: var(--surface-2) !important; color: var(--heading) !important; }
+    [data-testid="stSidebar"] .stButton > button[kind="tertiary"] { color: var(--subtle) !important; }
+    [data-testid="stSidebar"] .stButton > button[kind="tertiary"]:hover { color: var(--heading) !important; background: rgba(20, 33, 61, 0.04) !important; }
     [data-testid="stSidebar"] .stButton > button[kind="primary"] {
-        background: var(--accent-soft) !important; color: var(--accent) !important;
-        box-shadow: inset 3px 0 0 var(--accent); border-radius: 4px 8px 8px 4px !important; font-weight: 600 !important;
+        background: transparent !important; color: var(--heading) !important;
+        box-shadow: inset 3px 0 0 var(--accent); font-weight: 600 !important;
     }
-    [data-testid="stSidebar"] .stButton > button[kind="primary"] * { color: var(--accent) !important; }
+    [data-testid="stSidebar"] .stButton > button[kind="primary"] * { color: var(--heading) !important; }
+    [data-testid="stSidebar"] .stButton > button[kind="primary"] [data-testid="stIconMaterial"] { color: var(--accent) !important; }
     [data-testid="stSidebar"] .stButton > button > div { justify-content: flex-start; }
 
-    .perfil-card { display: flex; flex-direction: column; gap: 12px; padding: 4px 4px 8px; }
+    /* Perfil no pé do menu: sem caixa, separado por uma régua */
+    [data-testid="stSidebar"] .st-key-card_perfil {
+        background: transparent !important; border: none !important; border-top: 1px solid var(--border-strong) !important;
+        border-radius: 0 !important; padding: 16px 0 0 !important;
+    }
+    .perfil-card { display: flex; flex-direction: column; gap: 12px; padding: 0 12px 6px; }
     .perfil-topo { display: flex; align-items: center; gap: 10px; }
     .avatar {
-        width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--accent-soft);
-        color: var(--accent); display: flex; align-items: center; justify-content: center; font-weight: 600;
+        width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--ink);
+        color: #F7F5F0; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px;
+        letter-spacing: 0.02em;
     }
     .perfil-nome { color: var(--heading); font-weight: 600; line-height: 18px; }
     .perfil-tipo { font-size: 12px; color: var(--muted); }
     .perfil-resumo { font-size: 12px; color: var(--subtle); line-height: 17px; }
-    .perfil-imc { background: var(--bg); border-radius: 6px; padding: 10px 12px 8px; }
+    .perfil-imc { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 10px 0 8px; }
     .perfil-imc .rotulo { font-size: 12px; font-weight: 600; color: var(--subtle); }
     .perfil-imc .valor { color: var(--heading); font-weight: 600; font-size: 14px; }
     .perfil-frase { font-size: 12px; color: var(--text); line-height: 17px; padding-top: 4px; }
 
-    /* Botões do card de perfil voltam a ter borda */
+    /* Editar perfil e Sair viram links lado a lado */
     [data-testid="stSidebar"] .st-key-perfil_editar button,
-    [data-testid="stSidebar"] .st-key-perfil_sair button {
-        justify-content: center; border: 1px solid var(--border) !important; min-height: 32px;
-    }
-    [data-testid="stSidebar"] .st-key-perfil_editar button > div,
-    [data-testid="stSidebar"] .st-key-perfil_sair button > div { justify-content: center; }
+    [data-testid="stSidebar"] .st-key-perfil_sair button { min-height: 30px; color: var(--subtle) !important; }
+    [data-testid="stSidebar"] .st-key-perfil_editar button *,
+    [data-testid="stSidebar"] .st-key-perfil_sair button * { color: var(--subtle) !important; }
     [data-testid="stSidebar"] .st-key-perfil_editar button p,
     [data-testid="stSidebar"] .st-key-perfil_sair button p { font-size: 13px !important; }
-    /* Atalho de compartilhar: numa linha só, em destaque */
+    [data-testid="stSidebar"] .st-key-perfil_editar button:hover *,
+    [data-testid="stSidebar"] .st-key-perfil_sair button:hover * { color: var(--heading) !important; }
+    /* Atalho de compartilhar: a ação do perfil em destaque */
     [data-testid="stSidebar"] .st-key-perfil_compartilhar button {
-        justify-content: center; background: var(--accent-soft) !important; min-height: 34px; margin-bottom: 6px;
-        padding: 4px 8px !important; gap: 6px;
+        justify-content: center; background: var(--ink) !important; min-height: 34px; margin: 0 12px 6px;
+        padding: 4px 8px !important; gap: 6px; border-radius: 4px !important; width: calc(100% - 24px) !important;
     }
     [data-testid="stSidebar"] .st-key-perfil_compartilhar button > div { justify-content: center; }
     [data-testid="stSidebar"] .st-key-perfil_compartilhar button,
-    [data-testid="stSidebar"] .st-key-perfil_compartilhar button * { color: var(--accent) !important; }
+    [data-testid="stSidebar"] .st-key-perfil_compartilhar button * { color: #FFFFFF !important; }
     [data-testid="stSidebar"] .st-key-perfil_compartilhar button p { font-size: 13px !important; }
 
-    .aviso-rodape { font-size: 12px; color: var(--muted); padding: 12px 8px 0; }
+    .aviso-rodape { font-size: 11.5px; color: var(--muted); padding: 14px 12px 0; line-height: 16px; }
 
     /* ---------- Login ---------- */
-    .login-marca { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 8px 0 16px; text-align: center; }
-    .login-marca .logo {
-        width: 52px; height: 52px; border-radius: 14px; background: rgba(90, 169, 255, 0.14);
-        display: flex; align-items: center; justify-content: center;
-    }
-    .login-marca .title { font-size: 22px; font-weight: 600; color: var(--heading); }
+    .login-marca { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0 18px; text-align: center; }
+    .login-marca .logo { display: none; }
+    .login-marca .title { font-family: var(--serif); font-size: 30px; line-height: 36px; font-weight: 600; color: var(--heading); }
     .login-marca .subtitle { font-size: 14px; color: var(--subtle); }
     .auth-footer { text-align: center; margin-top: 12px; font-size: 12px; color: var(--muted); }
 </style>
@@ -373,6 +428,12 @@ def cabecalho(titulo, subtitulo="", eyebrow=""):
 
 def lozenge(texto, tipo="neutral"):
     return f'<span class="lozenge {tipo}">{texto}</span>'
+
+
+def data_local(valor):
+    """Timestamp do banco (UTC) no horário de Brasília"""
+    momento = datetime.fromisoformat(valor.replace('Z', '+00:00'))
+    return momento.astimezone(ZoneInfo("America/Sao_Paulo")) if momento.tzinfo else momento
 
 
 def num(valor, casas=1):
@@ -841,14 +902,18 @@ if st.session_state.get('pagina') not in PAGINAS:
 pagina = st.session_state.pagina
 
 nome_exibir = st.session_state.perfil_nome or auth.get_user_email().split('@')[0]
-partes_nome = nome_exibir.split()
-iniciais = (partes_nome[0][0] + (partes_nome[-1][0] if len(partes_nome) > 1 else "")).upper()
+# Iniciais e saudação ignoram o título ("Dr.", "Dra.") e observações entre parênteses
+partes_nome = re.sub(r"\s*\(.*?\)", "", nome_exibir).split() or [nome_exibir]
+titulo_nome = partes_nome[0] if partes_nome[0].lower().rstrip('.') in ("dr", "dra") and len(partes_nome) > 1 else ""
+partes_sem_titulo = partes_nome[1:] if titulo_nome else partes_nome
+iniciais = (partes_sem_titulo[0][0] + (partes_sem_titulo[-1][0] if len(partes_sem_titulo) > 1 else "")).upper()
+nome_saudacao = f"{titulo_nome} {partes_sem_titulo[0]}".strip()
 
 with st.sidebar:
     st.markdown(f"""
         <div class="marca">
-            <div class="logo">{ICONE_LOGO.format(t=18)}</div>
-            <div><div class="nome">Predição de Diabetes</div><div class="desc">Risco de diabetes tipo 2</div></div>
+            <div class="nome">Predição de Diabetes</div>
+            <div class="desc">Risco de diabetes tipo 2</div>
         </div>
     """, unsafe_allow_html=True)
 
@@ -946,7 +1011,7 @@ quem = "o paciente" if e_medico else "você"
 # ============================================================================
 
 if pagina == "Início" and e_medico:
-    medico.painel_medico(auth.get_user_id(), nome_exibir.split()[0])
+    medico.painel_medico(auth.get_user_id(), nome_saudacao)
 
 elif pagina == "Início":
     try:
@@ -956,7 +1021,7 @@ elif pagina == "Início":
 
     col_titulo, col_acoes = st.columns([3, 2], vertical_alignment="bottom")
     with col_titulo:
-        cabecalho(f"Olá, {html.escape(nome_exibir.split()[0])}",
+        cabecalho(f"Olá, {html.escape(nome_saudacao)}",
                   "Acompanhe seu risco de diabetes tipo 2 e sua rotina.", eyebrow="Início")
     with col_acoes:
         col_a, col_b = st.columns(2)
@@ -975,7 +1040,7 @@ elif pagina == "Início":
             ultima = predicoes_recentes[0]
             elevado = ultima['resultado'] == 1
             etiqueta = lozenge("Risco elevado", "danger") if elevado else lozenge("Risco baixo", "success")
-            data_ultima = datetime.fromisoformat(ultima['created_at'].replace('Z', '+00:00')).strftime('%d/%m/%Y')
+            data_ultima = data_local(ultima['created_at']).strftime('%d/%m/%Y')
             tipo_ultima = "Exames laboratoriais" if ultima['tipo_modelo'] == 'clinico' else "Questionário rápido"
             limite = carregar_modelo('modelo_clinico' if ultima['tipo_modelo'] == 'clinico'
                                      else 'modelo_comportamental')[1]['threshold']
@@ -1083,7 +1148,7 @@ elif pagina == "Início":
     if predicoes_recentes:
         linhas = ""
         for pred in predicoes_recentes:
-            data_pred = datetime.fromisoformat(pred['created_at'].replace('Z', '+00:00')).strftime('%d/%m/%Y')
+            data_pred = data_local(pred['created_at']).strftime('%d/%m/%Y')
             tipo_pred = "Exames laboratoriais" if pred['tipo_modelo'] == 'clinico' else "Questionário rápido"
             etiqueta = lozenge("Risco elevado", "danger") if pred['resultado'] == 1 else lozenge("Risco baixo", "success")
             linhas += (f"<tr><td>{data_pred}</td><td style='color: var(--heading)'>{tipo_pred}</td>"
@@ -1640,10 +1705,10 @@ elif pagina == "Histórico & Estatísticas":
         dados_tabela = []
         for pred in predicoes_usuario[:10]:
             dados_tabela.append({
-                'Data': datetime.fromisoformat(pred['created_at'].replace('Z', '+00:00')).strftime('%d/%m/%Y %H:%M'),
+                'Data': data_local(pred['created_at']).strftime('%d/%m/%Y %H:%M'),
                 'Tipo': 'Clínico' if pred['tipo_modelo'] == 'clinico' else 'Comportamental',
                 'Resultado': 'Alto Risco' if pred['resultado'] == 1 else 'Baixo Risco',
-                'Probabilidade': f"{pred['probabilidade']*100:.1f}%"
+                'Probabilidade': formatar_pct(pred['probabilidade'])
             })
         
         if dados_tabela:
@@ -1667,12 +1732,12 @@ elif pagina == "Histórico & Estatísticas":
                                f"({stats['total_predicoes']} no total).")
                     col1, col2, col3 = st.columns(3)
                     with col1:
-                        st.metric("Primeira Avaliação", f"{stats['primeira_prob']:.1f}%")
+                        st.metric("Primeira Avaliação", f"{num(stats['primeira_prob'])}%")
                     with col2:
-                        st.metric("Última Avaliação", f"{stats['ultima_prob']:.1f}%")
+                        st.metric("Última Avaliação", f"{num(stats['ultima_prob'])}%")
                     with col3:
                         delta = stats['diferenca_absoluta']
-                        st.metric("Mudança", f"{abs(delta):.1f} p.p.", delta=f"{delta:.1f} p.p.", delta_color="inverse")
+                        st.metric("Mudança", f"{num(abs(delta))} p.p.", delta=f"{num(delta)} p.p.", delta_color="inverse")
 
                     if stats['estavel']:
                         st.info("Seu risco está estável. Continue monitorando!")
@@ -1685,16 +1750,18 @@ elif pagina == "Histórico & Estatísticas":
                 
                 # Gráficos de evolução
                 try:
-                    img_evolucao = criar_grafico_evolucao(predicoes_usuario)
-                    st.image(img_evolucao, width="stretch")
+                    fig_evolucao = criar_grafico_evolucao(predicoes_usuario)
+                    st.pyplot(fig_evolucao, width="stretch")
+                    plt.close(fig_evolucao)
                 except Exception as e:
                     st.warning(f"Gráfico de evolução: {e}")
 
                 if stats:
                     try:
-                        img_progresso = criar_grafico_progresso(mesmo_modelo)
+                        fig_progresso = criar_grafico_progresso(mesmo_modelo)
                         st.markdown("### Comparação: Antes vs Agora")
-                        st.image(img_progresso, width="stretch")
+                        st.pyplot(fig_progresso, width="stretch")
+                        plt.close(fig_progresso)
                     except Exception as e:
                         st.warning(f"Gráfico de progresso: {e}")
 
@@ -1709,17 +1776,20 @@ elif pagina == "Histórico & Estatísticas":
             probs = [p['probabilidade'] * 100 for p in predicoes_usuario]
 
             fig, ax = plt.subplots(figsize=(10, 4))
-            ax.hist(probs, bins=20, color='#4fb9c4', alpha=0.7, edgecolor='black')
-            ax.set_xlabel('Probabilidade de Diabetes (%)', fontsize=12)
-            ax.set_ylabel('Frequência', fontsize=12)
-            ax.set_title('Distribuição das Suas Predições', fontsize=14, fontweight='bold')
-            ax.grid(alpha=0.3)
-            ax.set_facecolor('#22272B')
-            fig.patch.set_facecolor('#1D2125')
-            ax.tick_params(colors='#e0e0e0')
-            ax.xaxis.label.set_color('#e0e0e0')
-            ax.yaxis.label.set_color('#e0e0e0')
-            ax.title.set_color('#e0e0e0')
+            ax.hist(probs, bins=20, color='#1F4E79', alpha=0.85, edgecolor='#F7F5F0')
+            ax.set_xlabel('Probabilidade de Diabetes (%)', fontsize=11)
+            ax.set_ylabel('Frequência', fontsize=11)
+            ax.grid(axis='y', color='#E9E4DA')
+            ax.set_axisbelow(True)
+            ax.set_facecolor('#F7F5F0')
+            fig.patch.set_facecolor('#F7F5F0')
+            for lado in ('top', 'right'):
+                ax.spines[lado].set_visible(False)
+            for lado in ('left', 'bottom'):
+                ax.spines[lado].set_color('#CBC3B4')
+            ax.tick_params(colors='#556070')
+            ax.xaxis.label.set_color('#556070')
+            ax.yaxis.label.set_color('#556070')
 
             st.pyplot(fig)
             plt.close()

@@ -8,6 +8,7 @@ As regras de acesso ficam no banco (diario_medico.sql); o app só chama as funç
 """
 
 import json
+from zoneinfo import ZoneInfo
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
@@ -38,7 +39,11 @@ def _remover_compartilhamento(paciente_id: str, medico_id: str) -> bool:
 
 
 def _data_br(valor: str) -> str:
-    return datetime.fromisoformat(valor.replace('Z', '+00:00')).strftime('%d/%m/%Y')
+    """Data de um timestamp do banco (UTC) no horário de Brasília"""
+    momento = datetime.fromisoformat(valor.replace('Z', '+00:00'))
+    if momento.tzinfo:
+        momento = momento.astimezone(ZoneInfo("America/Sao_Paulo"))
+    return momento.strftime('%d/%m/%Y')
 
 
 def _descrever_crm(crm: str, uf: str) -> str:
@@ -105,12 +110,13 @@ def secao_compartilhamento(user_id: str):
 # achados que pedem atenção, a evolução das medidas e as avaliações de risco.
 # ============================================================================
 
-# Duas séries na mesma escala (pressão sistólica e diastólica); par validado contra a
-# superfície escura (#22272B) pelo validador de paleta: CVD ΔE 10,2, visão normal 18,1
-COR_SERIE_1 = "#22A6B3"
-COR_SERIE_2 = "#8C7AE6"
-COR_REFERENCIA = "#8C9BAB"
-TEXTO_EIXO = "#9FADBC"
+# Duas séries na mesma escala (pressão sistólica e diastólica): azul-marinho e coral do tema claro,
+# distintos em luminosidade além do matiz, para quem não distingue cores
+COR_SERIE_1 = "#1F4E79"
+COR_SERIE_2 = "#C8482A"
+COR_REFERENCIA = "#7D8591"
+TEXTO_EIXO = "#556070"
+COR_GRADE = "#E9E4DA"
 
 
 def _lozenge(texto: str, tipo: str) -> str:
@@ -417,7 +423,7 @@ def _graficos(registros: List[Dict]):
             pontos = alt.Chart(glicemia).mark_point(size=70, filled=True, color=COR_SERIE_1, opacity=1).encode(
                 x=_eixo_x(),
                 y=alt.Y('valor:Q', title='mg/dL', axis=alt.Axis(labelColor=TEXTO_EIXO, titleColor=TEXTO_EIXO,
-                                                                 gridColor='#2C333A')),
+                                                                 gridColor=COR_GRADE)),
                 shape=alt.Shape('momento:N', title='Momento', legend=alt.Legend(orient='bottom', labelColor=TEXTO_EIXO,
                                                                                 titleColor=TEXTO_EIXO)),
                 tooltip=[alt.Tooltip('data:T', title='Data', format='%d/%m/%Y'),
@@ -435,7 +441,7 @@ def _graficos(registros: List[Dict]):
             linhas = alt.Chart(longa).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=60, filled=True)).encode(
                 x=_eixo_x(),
                 y=alt.Y('mmHg:Q', title='mmHg', scale=alt.Scale(zero=False),
-                        axis=alt.Axis(labelColor=TEXTO_EIXO, titleColor=TEXTO_EIXO, gridColor='#2C333A')),
+                        axis=alt.Axis(labelColor=TEXTO_EIXO, titleColor=TEXTO_EIXO, gridColor=COR_GRADE)),
                 color=alt.Color('medida:N', title=None, sort=['Sistólica', 'Diastólica'],
                                 scale=alt.Scale(domain=['Sistólica', 'Diastólica'], range=[COR_SERIE_1, COR_SERIE_2]),
                                 legend=alt.Legend(orient='bottom', labelColor=TEXTO_EIXO)),
@@ -451,7 +457,7 @@ def _graficos(registros: List[Dict]):
                                                      point=alt.OverlayMarkDef(size=60, filled=True)).encode(
             x=_eixo_x(),
             y=alt.Y('peso_kg:Q', title='kg', scale=alt.Scale(zero=False),
-                    axis=alt.Axis(labelColor=TEXTO_EIXO, titleColor=TEXTO_EIXO, gridColor='#2C333A')),
+                    axis=alt.Axis(labelColor=TEXTO_EIXO, titleColor=TEXTO_EIXO, gridColor=COR_GRADE)),
             tooltip=[alt.Tooltip('data:T', title='Data', format='%d/%m/%Y'), alt.Tooltip('peso_kg:Q', title='kg')],
         ).properties(height=200), width="stretch")
 
@@ -548,26 +554,26 @@ def painel_medico(medico_id: str, primeiro_nome: str):
         if not atencao:
             st.success("Nenhum paciente com achados ou risco elevado no período.")
         for l in atencao:
-            with st.container(border=True, key=f"card_atencao_{l['id']}"):
-                col_info, col_botao = st.columns([4, 1], vertical_alignment="center")
-                etiquetas = []
-                if l['Resultado'] == 'Elevado':
-                    etiquetas.append(_lozenge(f"Risco {_num(l['Último risco'] * 100)}%", "danger"))
-                if l['Achados']:
-                    etiquetas.append(_lozenge(f"{l['Achados']} achado{'s' if l['Achados'] > 1 else ''}", "warning"))
+            with st.container(key=f"card_atencao_{l['id']}"):
+                col_info, col_botao = st.columns([6, 1], vertical_alignment="center")
+                risco = f"{_num(l['Último risco'] * 100, 0)}%" if l['Último risco'] is not None else "—"
+                classe_risco = "risco alto" if l['Resultado'] == 'Elevado' else "risco"
+                achados = (f"{l['Achados']} achado{'s' if l['Achados'] > 1 else ''}" if l['Achados'] else "")
                 detalhes = " · ".join(x for x in [
                     f"{l['Idade']} anos" if l['Idade'] else "",
                     f"IMC {_num(l['IMC'])}" if l['IMC'] else "",
                     f"jejum médio {l['Glicemia jejum (média)']} mg/dL" if l['Glicemia jejum (média)'] else "",
                     f"PA {l['PA média']}" if l['PA média'] != '—' else "",
                 ] if x)
-                col_info.markdown(f'<div class="card-row" style="justify-content: flex-start">'
-                                  f'<span class="card-title">{l["Paciente"]}</span>{" ".join(etiquetas)}</div>'
-                                  f'<div class="card-note">{detalhes or "sem dados no período"}</div>',
+                col_info.markdown(f'<div class="linha-paciente">'
+                                  f'<div class="{classe_risco}">{risco}<small>último risco</small></div>'
+                                  f'<div style="flex: 1; min-width: 0"><div class="nome">{l["Paciente"]}</div>'
+                                  f'<div class="detalhe">{detalhes or "sem dados no período"}</div></div>'
+                                  f'<div class="achados">{achados}</div></div>',
                                   unsafe_allow_html=True)
-                col_botao.button("Abrir ficha", key=f"abrir_{l['id']}", width="stretch",
+                col_botao.button("Abrir ficha →", key=f"abrir_{l['id']}", type="tertiary",
                                  on_click=_abrir_ficha, args=(l['id'],))
-        st.button("Ver todos os pacientes", icon=":material/groups:", on_click=_ir_para, args=("Meus Pacientes",))
+        st.button("Ver todos os pacientes →", type="tertiary", on_click=_ir_para, args=("Meus Pacientes",))
 
     st.markdown("### Ferramentas de consulta")
     col1, col2 = st.columns(2)

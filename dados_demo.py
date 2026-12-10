@@ -43,8 +43,8 @@ DIAS = 90                                # o maior período dos painéis
 
 MEDICO = {
     'email': 'medico.demo@example.com',
-    'meta': {'nome': 'Dr. João Pereira (demonstração)', 'tipo_conta': 'medico', 'crm': '123456', 'crm_uf': 'SP'},
-    'perfil': {'nome': 'Dr. João Pereira (demonstração)', 'idade': 45, 'sexo': 'Masculino',
+    'meta': {'nome': 'Dr. João Pereira', 'tipo_conta': 'medico', 'crm': '123456', 'crm_uf': 'SP'},
+    'perfil': {'nome': 'Dr. João Pereira', 'idade': 45, 'sexo': 'Masculino',
                'tipo_conta': 'medico', 'crm': '123456', 'crm_uf': 'SP'},
 }
 
@@ -107,7 +107,7 @@ JANTAR = {
 PACIENTES = [
     {   # Diabetes provável, melhorando com caminhadas; tem os 7 últimos dias escritos à mão (DIARIO_MARIA)
         'email': 'paciente.demo@example.com', 'semente': 1,
-        'perfil': {'nome': 'Maria Silva (demonstração)', 'idade': 52, 'sexo': 'Feminino', 'altura': 162,
+        'perfil': {'nome': 'Maria Silva', 'idade': 52, 'sexo': 'Feminino', 'altura': 162,
                    'alergias': 'Nenhuma conhecida', 'hist_familiar_diabetes': True,
                    'medicacoes': 'Losartana 50 mg (1x ao dia)'},
         'jejum': (142, 130, 5, 0.85), 'pos': (195, 170, 12, 0.2),
@@ -131,7 +131,7 @@ PACIENTES = [
     },
     {   # Diabetes descompensado, hipertenso e fumante: o caso mais grave da lista
         'email': 'carlos.demo@example.com', 'semente': 2,
-        'perfil': {'nome': 'Carlos Oliveira (demonstração)', 'idade': 61, 'sexo': 'Masculino', 'altura': 172,
+        'perfil': {'nome': 'Carlos Oliveira', 'idade': 61, 'sexo': 'Masculino', 'altura': 172,
                    'alergias': 'Dipirona', 'hist_familiar_diabetes': True,
                    'medicacoes': 'Metformina 850 mg (2x ao dia); Enalapril 10 mg (2x ao dia)'},
         'jejum': (164, 182, 14, 0.7), 'pos': (212, 238, 20, 0.25),
@@ -153,7 +153,7 @@ PACIENTES = [
     },
     {   # Usa insulinossecretor e tem hipoglicemias; registra o diário de forma irregular
         'email': 'lucia.demo@example.com', 'semente': 3, 'p_dia': 0.55,
-        'perfil': {'nome': 'Lúcia Ferreira (demonstração)', 'idade': 68, 'sexo': 'Feminino', 'altura': 155,
+        'perfil': {'nome': 'Lúcia Ferreira', 'idade': 68, 'sexo': 'Feminino', 'altura': 155,
                    'alergias': 'Sulfa', 'hist_familiar_diabetes': True,
                    'medicacoes': 'Metformina 500 mg (2x ao dia); Glibenclamida 5 mg (antes do café)'},
         'jejum': (128, 116, 10, 0.8), 'pos': (172, 160, 18, 0.15),
@@ -174,7 +174,7 @@ PACIENTES = [
     },
     {   # Pré-diabetes com sobrepeso, começando a fazer exercício
         'email': 'roberto.demo@example.com', 'semente': 4,
-        'perfil': {'nome': 'Roberto Santos (demonstração)', 'idade': 47, 'sexo': 'Masculino', 'altura': 178,
+        'perfil': {'nome': 'Roberto Santos', 'idade': 47, 'sexo': 'Masculino', 'altura': 178,
                    'alergias': None, 'hist_familiar_diabetes': True, 'medicacoes': None},
         'jejum': (113, 105, 5, 0.55), 'pos': (150, 138, 10, 0.2),
         'pa': (136, 130, 88, 84, 5, 0.3), 'peso': (92.6, 90.8, 7), 'sono': (6.8, 0.7, 0.7),
@@ -193,7 +193,7 @@ PACIENTES = [
     },
     {   # Saudável e ativa: valores normais, sem achados
         'email': 'ana.demo@example.com', 'semente': 5,
-        'perfil': {'nome': 'Ana Costa (demonstração)', 'idade': 34, 'sexo': 'Feminino', 'altura': 165,
+        'perfil': {'nome': 'Ana Costa', 'idade': 34, 'sexo': 'Feminino', 'altura': 165,
                    'alergias': 'Lactose (intolerância)', 'hist_familiar_diabetes': False, 'medicacoes': None},
         'jejum': (86, 84, 5, 0.35), 'pos': (110, 108, 7, 0.1),
         'pa': (112, 110, 72, 70, 5, 0.2), 'peso': (62.4, 61.8, 14), 'sono': (7.5, 0.5, 0.7),
@@ -210,7 +210,7 @@ PACIENTES = [
     },
     {   # Compartilhou os dados, mas ainda não usa o diário
         'email': 'pedro.demo@example.com', 'semente': 6, 'sem_diario': True,
-        'perfil': {'nome': 'Pedro Almeida (demonstração)', 'idade': 29, 'sexo': 'Masculino', 'altura': 180,
+        'perfil': {'nome': 'Pedro Almeida', 'idade': 29, 'sexo': 'Masculino', 'altura': 180,
                    'peso': 76.0, 'alergias': None, 'hist_familiar_diabetes': False, 'medicacoes': None},
         'avaliacoes': [
             (3, 'comportamental', {'bmi': 23.5, 'gen_health': 'Muito boa', 'high_bp': 'Não', 'high_chol': 'Não',
