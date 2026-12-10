@@ -7,7 +7,6 @@ Cria gráfico de gauge mostrando nível de risco
 import io
 
 import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
 import numpy as np
 
 FUNDO = '#1b1b1b'

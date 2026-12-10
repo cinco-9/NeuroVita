@@ -17,21 +17,22 @@ import pandas as pd
 import streamlit as st
 
 import diario
-from supabase_db import db as supabase_db
+from supabase_db import db as supabase_db, invalidar_cache, ler_em_cache
 
 UFS = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE",
        "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"]
 
 
 def _rpc(funcao: str, params: Dict = None) -> List[Dict]:
-    resposta = supabase_db.client.rpc(funcao, params or {}).execute()
-    return resposta.data or []
+    return ler_em_cache(('compartilhamentos', funcao, repr(params)),
+                        lambda: supabase_db.client.rpc(funcao, params or {}).execute().data or [])
 
 
 def _remover_compartilhamento(paciente_id: str, medico_id: str) -> bool:
     try:
         (supabase_db.client.table('compartilhamentos').delete()
          .eq('paciente_id', paciente_id).eq('medico_id', medico_id).execute())
+        invalidar_cache('compartilhamentos')
         return True
     except Exception as e:
         print(f"Erro ao remover compartilhamento: {e}")
@@ -90,6 +91,7 @@ def secao_compartilhamento(user_id: str):
             else:
                 try:
                     nome = supabase_db.client.rpc('compartilhar_com_medico', {'email_medico': email.strip()}).execute().data
+                    invalidar_cache('compartilhamentos')
                     st.session_state.compartilhamento_msg = f"Dados compartilhados com {nome}."
                     st.rerun()
                 except Exception as e:
@@ -112,7 +114,7 @@ def secao_compartilhamento(user_id: str):
 
 # Duas séries na mesma escala (pressão sistólica e diastólica): azul e âmbar do tema claro,
 # distintos em luminosidade além do matiz, para quem não distingue cores
-COR_SERIE_1 = "#1D5FD1"
+COR_SERIE_1 = "#0F766E"
 COR_SERIE_2 = "#E08A1E"
 COR_REFERENCIA = "#7A879A"
 TEXTO_EIXO = "#52627A"
@@ -129,8 +131,9 @@ def _num(valor, casas: int = 1) -> str:
 
 def _carregar_perfil(paciente_id: str) -> Dict:
     try:
-        resposta = supabase_db.client.table('user_profiles').select('*').eq('id', paciente_id).execute()
-        return resposta.data[0] if resposta.data else {}
+        dados = ler_em_cache(('perfil', paciente_id), lambda: supabase_db.client.table('user_profiles')
+                             .select('*').eq('id', paciente_id).execute().data)
+        return dados[0] if dados else {}
     except Exception as e:
         print(f"Erro ao carregar perfil do paciente: {e}")
         return {}

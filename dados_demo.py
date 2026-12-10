@@ -348,8 +348,10 @@ def calcular_avaliacao(p: dict, modelo: str, entradas: dict) -> tuple:
             'BloodPressure': entradas['blood_pressure'], 'SkinThickness': entradas['skin_thickness'],
             'Insulin': entradas['insulin'], 'BMI': entradas['bmi'],
             'DiabetesPedigreeFunction': entradas['pedigree'], 'Age': idade})
-        salvo = {'glucose': entradas['glucose'], 'bmi': entradas['bmi'], 'age': idade,
-                 'insulin': entradas['insulin'], 'blood_pressure': entradas['blood_pressure']}
+        salvo = {'glucose': entradas['glucose'], 'bmi': entradas['bmi'], 'age': idade, 'sex': sexo,
+                 'insulin': entradas['insulin'], 'blood_pressure': entradas['blood_pressure'],
+                 'skin_thickness': entradas['skin_thickness'], 'pregnancies': entradas['pregnancies'],
+                 'pedigree': entradas['pedigree']}
     else:
         saude = ["Excelente", "Muito boa", "Boa", "Razoável", "Ruim"]
         prob = modelos.prever_probabilidade(m, meta, {

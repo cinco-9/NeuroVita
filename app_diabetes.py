@@ -6,12 +6,8 @@ Autor: David Reis
 """
 
 import streamlit as st
-import pandas as pd
-import numpy as np
 # import lightgbm as lgb  # Desabilitado para economizar RAM
 # from catboost import CatBoostClassifier  # Desabilitado para economizar RAM
-import matplotlib.pyplot as plt
-# import seaborn as sns  # Desabilitado - usa matplotlib
 import warnings
 import os
 import re
@@ -31,13 +27,13 @@ import medico
 from medico import UFS
 from pdf_generator import gerar_relatorio_predicao
 # from shap_explicabilidade import criar_grafico_barras_shap, obter_top_features_shap  # Desabilitado - muito pesado
-from analise_temporal import criar_grafico_evolucao, criar_grafico_progresso, calcular_estatisticas_evolucao
+from analise_temporal import grafico_evolucao, calcular_estatisticas_evolucao
 import json
 import html
 
 # Configuração da página
 st.set_page_config(
-    page_title="Predição de Diabetes",
+    page_title="NeuroVita · Risco de diabetes",
     page_icon="⚕",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -50,21 +46,21 @@ st.markdown("""
 <style>
     :root {
         --bg: #FFFFFF;
-        --sidebar: #F3F6FA;
+        --sidebar: #F2F7F6;
         --surface: #FFFFFF;
         --surface-2: #F1F4F8;
         --border: #E3E8EF;
         --border-strong: #CBD3DE;
         --border-input: #D5DCE5;
         --text: #334155;
-        --heading: #0F2347;
+        --heading: #0B2E2C;
         --subtle: #52627A;
         --muted: #7A879A;
-        --accent: #1D5FD1;
-        --accent-hover: #164CA8;
-        --accent-soft: rgba(29, 95, 209, 0.07);
+        --accent: #0F766E;
+        --accent-hover: #0B5D57;
+        --accent-soft: rgba(15, 118, 110, 0.08);
         --on-accent: #FFFFFF;
-        --ink: #0F2347;
+        --ink: #0B2E2C;
         --success-bg: #E2F0E7;
         --success: #1E6B45;
         --warning-bg: #FAEFD7;
@@ -72,15 +68,18 @@ st.markdown("""
         --danger-bg: #F9E1DC;
         --danger: #A3241A;
         --info-bg: #E3EAF4;
-        --info: #1D5FD1;
-        --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+        --info: #0F766E;
+        /* Régua de risco: tons suaves, com claridade bem diferente entre as faixas (legível para daltônicos) */
+        --risco-baixo: #A9DCC9;
+        --risco-alto: #E58A6F;
+        --serif: "Outfit", "IBM Plex Sans", system-ui, sans-serif;
     }
 
     .stApp { background: var(--bg); }
 
     .block-container {
         max-width: 1080px !important;
-        padding-top: 3.5rem !important;  /* abaixo da barra do topo do Streamlit */
+        padding-top: 1.75rem !important;  /* a barra do topo do Streamlit é transparente e só tem o menu à direita */
         padding-bottom: 2.5rem !important;
     }
 
@@ -202,7 +201,7 @@ st.markdown("""
     .escala-legenda { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
     .escala-legenda i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
     .significado {
-        background: var(--bg); border-left: 3px solid var(--border-strong); padding: 12px 14px;
+        background: var(--accent-soft); border-radius: 12px; padding: 12px 16px;
         color: var(--text); font-size: 14px; line-height: 21px;
     }
     .significado b { color: var(--heading); }
@@ -300,6 +299,10 @@ st.markdown("""
     }
     button[kind="primary"] *, button[kind="primaryFormSubmit"] * { color: var(--on-accent) !important; }
     button[kind="primary"]:hover, button[kind="primaryFormSubmit"]:hover { background: var(--accent-hover) !important; }
+    button[kind="primary"]:disabled, button[kind="primaryFormSubmit"]:disabled {
+        background: var(--surface-2) !important; cursor: not-allowed;
+    }
+    button[kind="primary"]:disabled *, button[kind="primaryFormSubmit"]:disabled * { color: var(--muted) !important; }
 
     /* ---------- Campos ---------- */
     .stTextInput label, .stNumberInput label, .stSelectbox label, .stTextArea label,
@@ -337,16 +340,17 @@ st.markdown("""
         color: var(--muted); padding: 16px 12px 4px;
     }
 
-    /* Itens do menu: texto simples; o ativo ganha régua azul à esquerda e texto em negrito */
+    /* Itens do menu: texto simples; o ativo vira uma "aba" branca com régua azul à esquerda */
     [data-testid="stSidebar"] .stButton > button {
-        justify-content: flex-start; min-height: 34px; padding: 6px 12px; border: none !important;
-        border-radius: 0 !important; background: transparent !important;
+        justify-content: flex-start; min-height: 36px; padding: 6px 12px; border: none !important;
+        border-radius: 4px !important; background: transparent !important;
+        transition: background 0.15s ease, color 0.15s ease;
     }
     [data-testid="stSidebar"] .stButton > button[kind="tertiary"] { color: var(--subtle) !important; }
-    [data-testid="stSidebar"] .stButton > button[kind="tertiary"]:hover { color: var(--heading) !important; background: rgba(15, 35, 71, 0.04) !important; }
+    [data-testid="stSidebar"] .stButton > button[kind="tertiary"]:hover { color: var(--heading) !important; background: rgba(255, 255, 255, 0.7) !important; }
     [data-testid="stSidebar"] .stButton > button[kind="primary"] {
-        background: transparent !important; color: var(--heading) !important;
-        box-shadow: inset 3px 0 0 var(--accent); font-weight: 600 !important;
+        background: var(--surface) !important; color: var(--heading) !important; font-weight: 600 !important;
+        box-shadow: inset 2px 0 0 var(--accent), 0 2px 10px rgba(15, 35, 71, 0.05);
     }
     [data-testid="stSidebar"] .stButton > button[kind="primary"] * { color: var(--heading) !important; }
     [data-testid="stSidebar"] .stButton > button[kind="primary"] [data-testid="stIconMaterial"] { color: var(--accent) !important; }
@@ -394,11 +398,187 @@ st.markdown("""
     .aviso-rodape { font-size: 11.5px; color: var(--muted); padding: 14px 12px 0; line-height: 16px; }
 
     /* ---------- Login ---------- */
-    .login-marca { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0 18px; text-align: center; }
-    .login-marca .logo { display: none; }
-    .login-marca .title { font-family: var(--serif); font-size: 30px; line-height: 36px; font-weight: 600; color: var(--heading); }
-    .login-marca .subtitle { font-size: 14px; color: var(--subtle); }
+    .login-marca { display: flex; align-items: center; gap: 10px; padding: 8px 0 18px; }
+    .login-marca .title { font-family: var(--serif); font-size: 26px; line-height: 32px; font-weight: 700; color: var(--heading); letter-spacing: -0.02em; }
+    .login-painel {
+        position: relative; overflow: hidden; background: var(--accent); color: #FFFFFF; border-radius: 20px;
+        padding: 40px 36px 32px; min-height: 520px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .login-painel::after {
+        content: ""; position: absolute; right: -90px; top: -90px; width: 260px; height: 260px; border-radius: 50%;
+        border: 38px solid rgba(255, 255, 255, 0.08);
+    }
+    .login-painel .marca-topo { display: flex; align-items: center; gap: 10px; font-family: var(--serif); font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+    .login-painel .marca-topo svg rect { fill: #FFFFFF; }
+    .login-painel .marca-topo svg path { stroke: #0F766E; }
+    .login-painel h1 {
+        font-family: var(--serif) !important; color: #FFFFFF !important; font-size: 34px !important; line-height: 40px !important;
+        font-weight: 600 !important; letter-spacing: -0.02em !important; margin: 36px 0 12px !important; padding: 0 !important; max-width: 420px;
+    }
+    .login-painel .lead { font-size: 15px; line-height: 23px; color: rgba(255, 255, 255, 0.86); max-width: 400px; }
+    .login-numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 32px; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.22); }
+    .login-numeros b { display: block; font-family: var(--serif); font-size: 26px; line-height: 30px; font-weight: 700; color: #FFFFFF; }
+    .login-numeros span { display: block; font-size: 12px; line-height: 16px; color: rgba(255, 255, 255, 0.78); margin-top: 4px; }
+    @media (max-width: 760px) { .login-painel { min-height: 0; padding: 28px 24px; } .login-painel h1 { font-size: 26px !important; line-height: 32px !important; } }
     .auth-footer { text-align: center; margin-top: 12px; font-size: 12px; color: var(--muted); }
+
+    /* ---------- Painel do paciente ----------
+       Faixa principal sem caixas: risco à esquerda, diário à direita separado por régua vertical */
+    .rotulo-secao {
+        font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--subtle);
+    }
+    .st-key-painel_topo { border-top: 1px solid var(--border); padding-top: 26px; margin-top: 4px; }
+    .st-key-painel_diario { border-left: 1px solid var(--border); padding-left: 26px; }
+    .st-key-painel_risco [data-testid="stVerticalBlock"], .st-key-painel_diario [data-testid="stVerticalBlock"] { gap: 12px !important; }
+
+    .risco-hero {
+        display: flex; align-items: baseline; gap: 4px; font-family: var(--serif); color: var(--heading);
+        font-variant-numeric: lining-nums tabular-nums;
+    }
+    .risco-hero b { font-size: 68px; line-height: 68px; font-weight: 600; letter-spacing: -0.03em; }
+    .risco-hero span { font-size: 26px; color: var(--muted); }
+
+    /* Régua grande com etiqueta "Atual" apontando para o valor */
+    .escala.grande { height: 12px; margin-top: 38px; }
+    .escala.grande .faixas div { opacity: 0.75; }
+    .escala .ponteiro {
+        position: absolute; bottom: 100%; margin-bottom: 5px; transform: translateX(-50%);
+        display: flex; flex-direction: column; align-items: center; gap: 1px;
+    }
+    .escala .ponteiro span {
+        font-size: 10px; font-weight: 600; color: var(--heading); background: var(--surface); line-height: 15px;
+        border: 1px solid var(--border); border-radius: 3px; padding: 0 5px; white-space: nowrap;
+        box-shadow: 0 1px 2px rgba(15, 35, 71, 0.06);
+    }
+    .escala .ponteiro i { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 5px solid var(--ink); }
+
+    /* Chamada do próximo passo: fundo azul-acinzentado com régua azul */
+    .st-key-chamada_passo {
+        background: var(--sidebar); border-left: 4px solid var(--accent); border-radius: 4px; padding: 16px 18px;
+    }
+    .st-key-chamada_passo [data-testid="stVerticalBlock"] { gap: 10px !important; }
+    .chamada { display: flex; gap: 12px; align-items: flex-start; }
+    .chamada .estado { margin-top: 1px; }
+    .chamada b { display: block; color: var(--heading); font-size: 14px; font-weight: 600; margin-bottom: 2px; }
+    .chamada div { color: var(--text); font-size: 14px; line-height: 21px; }
+    .st-key-chamada_passo .stButton { padding-left: 34px; }
+
+    /* Diário de hoje: cada item numa linha com caixa de seleção (preenchida quando registrado) */
+    .tarefas { display: flex; flex-direction: column; gap: 10px; }
+    .tarefa { display: flex; align-items: flex-start; gap: 12px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 4px; }
+    .tarefa .caixa {
+        width: 18px; height: 18px; flex: none; margin-top: 1px; border: 1px solid var(--border-strong); border-radius: 3px;
+        display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #FFFFFF;
+    }
+    .tarefa.feita .caixa { background: var(--accent); border-color: var(--accent); }
+    .tarefa .nome { font-size: 14px; font-weight: 500; color: var(--heading); line-height: 20px; }
+    .tarefa .valor { font-size: 12px; color: var(--muted); line-height: 16px; }
+    .tarefa.feita .valor { color: var(--subtle); }
+    .contagem { font-size: 12px; font-weight: 600; color: var(--accent); }
+
+    /* Cards de nova avaliação: ícone em quadro, título em serifa, ação como link com seta */
+    .icone-tile {
+        width: 40px; height: 40px; border-radius: 4px; background: var(--sidebar); color: var(--heading);
+        display: flex; align-items: center; justify-content: center; margin-bottom: 4px; transition: background 0.2s, color 0.2s;
+    }
+    .titulo-serifa { font-family: var(--serif); font-size: 19px; line-height: 24px; font-weight: 600; color: var(--heading); }
+    .st-key-card_questionario, .st-key-card_exames { transition: border-color 0.2s ease, box-shadow 0.2s ease; }
+    .st-key-card_questionario:hover, .st-key-card_exames:hover {
+        border-color: var(--accent) !important; box-shadow: 0 2px 10px rgba(15, 35, 71, 0.05);
+    }
+    .st-key-card_questionario:hover .icone-tile, .st-key-card_exames:hover .icone-tile { background: var(--accent-soft); color: var(--accent); }
+
+    /* Cabeçalho de seção com régua em cima e um resumo à direita */
+    .secao-topo {
+        display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+        border-top: 1px solid var(--border); padding-top: 26px; margin-top: 14px; margin-bottom: 14px;
+    }
+    .secao-topo .titulo { font-family: var(--serif); font-size: 22px; line-height: 28px; font-weight: 600; color: var(--heading); }
+    .secao-topo .nota { font-size: 13px; color: var(--subtle); margin-top: 2px; }
+    .comparativo { display: flex; align-items: center; gap: 14px; }
+    .comparativo > div { display: flex; flex-direction: column; }
+    .comparativo > div:first-child { align-items: flex-end; }
+    .comparativo small { font-size: 12px; color: var(--muted); }
+    .comparativo b { font-family: var(--serif); font-size: 20px; line-height: 24px; font-weight: 600; color: var(--heading); font-variant-numeric: tabular-nums; }
+    .comparativo b.melhorou { color: var(--success); }
+    .comparativo b.piorou { color: var(--danger); }
+    .comparativo .divisor { width: 1px; height: 30px; background: var(--border-strong); }
+
+    .tabela tbody tr:hover td { background: rgba(15, 35, 71, 0.02); }
+
+    /* Questionário: resumo do perfil e uma pergunta por linha, separadas por régua fina */
+    .resumo-perfil { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    .resumo-perfil > span:last-child { color: var(--heading); font-weight: 500; }
+    [class*="st-key-pergunta_"] { border-top: 1px solid var(--border); padding-top: 12px; }
+    .pergunta { display: flex; gap: 14px; align-items: flex-start; }
+    .pergunta .numero {
+        font-family: var(--serif); font-size: 20px; line-height: 22px; font-weight: 600; color: var(--accent);
+        width: 16px; flex: none;
+    }
+    .pergunta b { display: block; color: var(--heading); font-size: 14px; font-weight: 500; line-height: 21px; }
+    .pergunta small { display: block; color: var(--muted); font-size: 12px; line-height: 17px; margin-top: 2px; }
+
+    /* Lista de avaliações: cada linha abre as respostas */
+    .lista-avaliacoes details { border-bottom: 1px solid var(--border); }
+    .lista-avaliacoes details:last-child { border-bottom: none; }
+    .lista-avaliacoes summary {
+        list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto auto 10px;
+        align-items: center; gap: 10px; padding: 10px 14px; font-size: 13.5px; color: var(--text);
+    }
+    .lista-avaliacoes summary::-webkit-details-marker { display: none; }
+    .lista-avaliacoes summary:focus { outline: none !important; box-shadow: none !important; }
+    .lista-avaliacoes summary:focus-visible { box-shadow: inset 0 0 0 2px var(--accent) !important; }
+    .lista-avaliacoes summary:hover { background: rgba(15, 35, 71, 0.02); }
+    .lista-avaliacoes .data { color: var(--heading); }
+    .lista-avaliacoes .data small { display: block; font-size: 12px; color: var(--muted); line-height: 16px; }
+    .lista-avaliacoes .tecnico { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+    .st-key-lista_rolagem { padding-right: 4px; }
+    .lista-avaliacoes summary .lozenge { justify-self: start; }
+    .lista-avaliacoes .prob { color: var(--heading); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+    .lista-avaliacoes .seta::after { content: "›"; display: inline-block; color: var(--muted); font-size: 18px; transition: transform 0.15s; }
+    .lista-avaliacoes details[open] .seta::after { transform: rotate(90deg); }
+    .lista-avaliacoes details[open] summary { background: var(--sidebar); }
+    .lista-avaliacoes .tecnico, .lista-avaliacoes .card-note { margin: 0 16px 14px; }
+    .lista-avaliacoes details[open] > .tecnico { border-top: none; }
+
+    /* ---------- Diário ---------- */
+    .nome-dia { font-family: var(--serif); font-size: 20px; font-weight: 600; color: var(--heading); }
+    .st-key-diario_pac_dia_anterior button, .st-key-diario_pac_dia_seguinte button,
+    .st-key-diario_med_dia_anterior button, .st-key-diario_med_dia_seguinte button { min-height: 40px; padding: 0 10px; }
+    .st-key-card_registrar [data-testid="stButtonGroup"] { flex-wrap: wrap; gap: 6px; }
+    .st-key-card_registrar [data-testid="stForm"] { border: none !important; padding: 0 !important; }
+    .st-key-painel_registros { border-left: 1px solid var(--border); padding-left: 24px; }
+    .st-key-painel_registros [data-testid="stVerticalBlock"] { gap: 4px !important; }
+    .grupo-registros {
+        display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap;
+        padding: 14px 0 4px; border-bottom: 1px solid var(--border-strong); margin-bottom: 2px;
+    }
+    .grupo-registros b { color: var(--heading); font-size: 14px; font-weight: 600; }
+    .grupo-registros span { font-size: 12px; color: var(--subtle); }
+    .registro { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; }
+    .registro .hora { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; width: 38px; flex: none; }
+    .registro .texto { font-size: 13.5px; line-height: 19px; color: var(--text); }
+    .porcao { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; font-size: 13px; color: var(--subtle);
+              background: var(--sidebar); border-radius: 4px; padding: 10px 12px; }
+    .porcao b { font-family: var(--serif); font-size: 18px; color: var(--heading); font-weight: 600; margin-left: 6px; }
+    .porcao b:first-child { margin-left: 0; margin-right: 8px; }
+    .porcao span { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+    .meta-semana { display: flex; flex-direction: column; gap: 8px; max-width: 420px; }
+    .meta-semana > div:first-child { display: flex; align-items: baseline; gap: 8px; }
+    .meta-semana b { font-family: var(--serif); font-size: 34px; line-height: 38px; font-weight: 600; color: var(--heading); }
+    .meta-semana span { font-size: 13px; color: var(--subtle); }
+    .meta-semana .progresso { height: 8px; border-radius: 4px; }
+
+    /* Página "Sobre os modelos" */
+    .passos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0; border-top: 2px solid var(--ink); }
+    .passo { padding: 16px 20px 4px 0; display: flex; gap: 14px; align-items: flex-start; }
+    .passo + .passo { border-left: 1px solid var(--border); padding-left: 20px; }
+    .passo .numero { font-family: var(--serif); font-size: 30px; line-height: 32px; font-weight: 600; color: var(--accent); }
+    .passo b { display: block; color: var(--heading); font-size: 15px; margin-bottom: 2px; }
+    .passo div { font-size: 14px; line-height: 21px; color: var(--text); }
+    .pros-contras { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .pros-contras ul { margin: 4px 0 0; padding-left: 18px; }
+    .pros-contras li { font-size: 14px !important; color: var(--text); }
 </style>
 """, unsafe_allow_html=True)
 
@@ -412,8 +592,11 @@ prever_probabilidade = modelos.prever_probabilidade
 # ============================================================================
 
 # Círculo azul: símbolo mundial da diabetes (International Diabetes Federation)
-ICONE_LOGO = ('<svg width="{t}" height="{t}" viewBox="0 0 24 24" fill="none" aria-hidden="true">'
-              '<circle cx="12" cy="12" r="7.5" stroke="#5AA9FF" stroke-width="3.2"></circle></svg>')
+# Símbolo do NeuroVita: quadrado arredondado verde-petróleo com uma linha de pulso
+ICONE_LOGO = ('<svg width="{t}" height="{t}" viewBox="0 0 32 32" fill="none" aria-hidden="true">'
+              '<rect width="32" height="32" rx="9" fill="#0F766E"></rect>'
+              '<path d="M6 17h5l2.5-6 4 11 2.5-5H26" stroke="#FFFFFF" stroke-width="2.6" '
+              'stroke-linecap="round" stroke-linejoin="round"></path></svg>')
 
 # Ícone redondo ao lado de cada fator, para o estado ser entendido sem ler a etiqueta
 SIMBOLO_ESTADO = {"success": "✓", "warning": "!", "danger": "!", "info": "i", "neutral": "–"}
@@ -465,17 +648,20 @@ FRASE_IMC = {
 }
 
 
-def escala(valor, faixas, minimo, maximo, marcas):
+def escala(valor, faixas, minimo, maximo, marcas, ponteiro="", sufixo=""):
     """Régua colorida com um marcador na posição do valor.
-    faixas: [(fim da faixa, cor)]; marcas: valores escritos embaixo da régua."""
+    faixas: [(fim da faixa, cor)]; marcas: valores escritos embaixo da régua;
+    ponteiro: texto de uma etiqueta acima do marcador (régua grande, usada no painel)."""
     def pos(v):
         return (min(max(v, minimo), maximo) - minimo) / (maximo - minimo) * 100
     inicio, segmentos = minimo, ""
     for fim, cor in faixas:
         segmentos += f'<div style="left: {pos(inicio):.1f}%; width: {pos(fim) - pos(inicio):.1f}%; background: {cor}"></div>'
         inicio = fim
-    rotulos = "".join(f'<span style="left: {pos(m):.1f}%">{num(m, 1 if m % 1 else 0)}</span>' for m in marcas)
-    return (f'<div class="escala"><div class="faixas">{segmentos}</div>'
+    rotulos = "".join(f'<span style="left: {pos(m):.1f}%">{num(m, 1 if m % 1 else 0)}{sufixo}</span>' for m in marcas)
+    etiqueta = (f'<div class="ponteiro" style="left: {pos(valor):.1f}%"><span>{ponteiro}</span><i></i></div>'
+                if ponteiro else "")
+    return (f'<div class="escala{" grande" if ponteiro else ""}"><div class="faixas">{segmentos}</div>{etiqueta}'
             f'<div class="marcador" style="left: {pos(valor):.1f}%"></div></div>'
             + (f'<div class="escala-rotulos">{rotulos}</div>' if marcas else ''))
 
@@ -485,9 +671,16 @@ def escala_imc(imc):
                   15, 40, [18.5, 25, 30])
 
 
-def escala_risco(probabilidade, threshold):
+def escala_risco(probabilidade, threshold, ponteiro=""):
     """Verde até o limite em que o modelo passa a indicar risco elevado, vermelho depois"""
-    return escala(probabilidade * 100, [(threshold * 100, "var(--success)"), (100, "var(--danger)")], 0, 100, [])
+    return escala(probabilidade * 100, [(threshold * 100, "var(--risco-baixo)"), (100, "var(--risco-alto)")], 0, 100, [],
+                  ponteiro=ponteiro)
+
+
+def legenda_risco(threshold):
+    return (f'<div class="escala-legenda"><span><i style="background: var(--risco-baixo)"></i>Risco baixo</span>'
+            f'<span>risco elevado a partir de {threshold * 100:.0f}%</span>'
+            f'<span><i style="background: var(--risco-alto)"></i>Risco elevado</span></div>')
 
 
 def cartao_resultado(probabilidade, threshold, predicao, significado, titulo="Seu resultado"):
@@ -497,8 +690,7 @@ def cartao_resultado(probabilidade, threshold, predicao, significado, titulo="Se
 <span class="risco-prob">{formatar_pct(probabilidade)}</span>
 <span class="card-note">de probabilidade estimada pelo modelo</span>
 {escala_risco(probabilidade, threshold)}
-<div class="escala-legenda"><span><i style="background: var(--success)"></i>Risco baixo</span>
-<span>a partir de {threshold * 100:.0f}%</span><span><i style="background: var(--danger)"></i>Risco elevado</span></div>
+{legenda_risco(threshold)}
 <div class="significado"><b>O que isso significa?</b> {significado}</div>
 </div>""", unsafe_allow_html=True)
 
@@ -586,8 +778,99 @@ def detalhes_tecnicos(nome_modelo, meta, probabilidade, entrada, extra=None):
 </div>""", unsafe_allow_html=True)
 
 
+NOME_AVALIACAO = {'clinico': "Exames laboratoriais", 'comportamental': "Questionário rápido"}
+PILULA_AVALIACAO = {'clinico': ("Exames", "info"), 'comportamental': ("Questionário", "neutral")}
+
+
+def comparativo_evolucao(predicoes):
+    """Primeira x última avaliação do mesmo modelo da mais recente (os dois modelos têm escalas diferentes).
+    Devolve (html do comparativo, estatísticas ou None, tipo do modelo)."""
+    tipo = max(predicoes, key=lambda p: p['created_at'])['tipo_modelo']
+    stats = calcular_estatisticas_evolucao([p for p in predicoes if p['tipo_modelo'] == tipo])
+    if not stats:
+        return "", None, tipo
+    classe, seta = ("", "") if stats['estavel'] else (("melhorou", " ↓") if stats['melhorou'] else ("piorou", " ↑"))
+    comparativo = (f'<div class="comparativo"><div><small>Primeira</small><b>{num(stats["primeira_prob"])}%</b></div>'
+                   f'<span class="divisor"></span>'
+                   f'<div><small>Atual</small><b class="{classe}">{num(stats["ultima_prob"])}%{seta}</b></div></div>')
+    return comparativo, stats, tipo
+
+
+# Respostas guardadas em dados_input, na ordem e com os nomes da tela
+RESPOSTAS = {
+    'comportamental': [('age', 'Idade', ' anos'), ('sex', 'Sexo', ''), ('bmi', 'IMC', ''),
+                       ('high_bp', 'Pressão alta', ''), ('high_chol', 'Colesterol alto', ''),
+                       ('phys_activity', 'Atividade física (30 dias)', ''), ('smoker', '100 cigarros na vida', ''),
+                       ('gen_health', 'Saúde autoavaliada', '')],
+    'clinico': [('age', 'Idade', ' anos'), ('sex', 'Sexo', ''), ('bmi', 'IMC', ''),
+                ('glucose', 'Glicemia TOTG 2h', ' mg/dL'), ('insulin', 'Insulina', ' µU/ml'),
+                ('blood_pressure', 'Pressão diastólica', ' mm Hg'), ('skin_thickness', 'Dobra cutânea', ' mm'),
+                ('pregnancies', 'Gestações', ''), ('pedigree', 'Função pedigree', '')],
+}
+# Exames em que 0 significa "não informado"
+OPCIONAIS_ZERO = {'insulin', 'blood_pressure', 'skin_thickness'}
+
+
+def lista_avaliacoes(predicoes):
+    """Uma linha por avaliação (data, tipo, probabilidade, resultado) que abre as respostas usadas"""
+    linhas = ""
+    for p in predicoes:
+        dados = p.get('dados_input') or {}
+        if isinstance(dados, str):
+            try:
+                dados = json.loads(dados)
+            except ValueError:
+                dados = {}
+        celulas = ""
+        for chave, rotulo, unidade in RESPOSTAS.get(p['tipo_modelo'], []):
+            if chave not in dados:
+                continue
+            valor = dados[chave]
+            if chave in OPCIONAIS_ZERO and not valor:
+                texto = "Não informado"
+            elif isinstance(valor, float):
+                texto = num(valor, 2 if chave == 'pedigree' else 1) + unidade
+            else:
+                texto = f"{valor}{unidade}"
+            celulas += f'<div><span>{rotulo}</span><b>{html.escape(texto)}</b></div>'
+        respostas = (f'<div class="tecnico">{celulas}</div>' if celulas else
+                     '<div class="card-note">As respostas desta avaliação não foram guardadas.</div>')
+        etiqueta = lozenge('Risco elevado', 'danger') if p['resultado'] == 1 else lozenge('Risco baixo', 'success')
+        linhas += (f'<details class="avaliacao"><summary>'
+                   f'<span class="data">{data_local(p["created_at"]):%d/%m/%Y}'
+                   f'<small>{PILULA_AVALIACAO.get(p["tipo_modelo"], (p["tipo_modelo"],))[0]} · '
+                   f'{data_local(p["created_at"]):%H:%M}</small></span>'
+                   f'<span class="prob">{formatar_pct(p["probabilidade"])}</span>{etiqueta}'
+                   f'<span class="seta"></span></summary>{respostas}</details>')
+    st.markdown(f'<div class="tabela-card lista-avaliacoes">{linhas}</div>', unsafe_allow_html=True)
+
+
+def secao_evolucao(predicoes, nota):
+    """Título com o comparativo primeira x atual e o gráfico da evolução; devolve (estatísticas, tipo do modelo)"""
+    comparativo, stats, tipo = comparativo_evolucao(predicoes)
+    st.markdown(f'<div class="secao-topo"><div><div class="titulo">Evolução do risco</div>'
+                f'<div class="nota">{nota}</div></div>{comparativo}</div>', unsafe_allow_html=True)
+    grafico = grafico_evolucao(predicoes, altura=300)
+    if grafico is not None:
+        st.altair_chart(grafico, width="stretch")
+    else:
+        st.markdown('<div class="card-text" style="color: var(--subtle); padding-top: 12px">Faça mais uma '
+                    'avaliação para ver a evolução do seu risco num gráfico.</div>', unsafe_allow_html=True)
+    return stats, tipo
+
+
+def titulo_lista(titulo, nota):
+    st.markdown(f'<div class="secao-topo"><div><div class="titulo">{titulo}</div>'
+                f'<div class="nota">{nota}</div></div></div>', unsafe_allow_html=True)
+
+
 def ir_para(pagina_destino):
     st.session_state.pagina = pagina_destino
+
+
+def voltar_para_avaliacoes():
+    st.button("Avaliações", key="voltar_avaliacoes", type="tertiary", icon=":material/arrow_back:",
+              on_click=ir_para, args=("Histórico & Estatísticas",))
 
 
 def abrir_compartilhamento():
@@ -641,14 +924,24 @@ auth.sincronizar_cookie()
 if not auth.is_logged_in():
     # Container centralizado melhorado
     # ~430px de largura dentro do block-container de 1150px
-    col1, col2, col3 = st.columns([1, 1.2, 1])
+    col_painel, col_espaco, col2 = st.columns([1.15, 0.12, 1], vertical_alignment="center")
+
+    with col_painel:
+        st.markdown(f"""<div class="login-painel">
+<div><div class="marca-topo">{ICONE_LOGO.format(t=30)}<span>NeuroVita</span></div>
+<h1>Descubra seu risco de diabetes tipo 2 antes do exame.</h1>
+<div class="lead">Responda perguntas sobre seus hábitos ou informe seus exames. Modelos de Machine Learning
+estimam o risco e explicam o que mais pesou, em linguagem simples.</div></div>
+<div class="login-numeros">
+<div><b>253 mil</b><span>entrevistas do BRFSS usadas no treino</span></div>
+<div><b>0,82</b><span>AUC do modelo de hábitos</span></div>
+<div><b>Brasil</b><span>validado com dados do VIGITEL 2023</span></div>
+</div></div>""", unsafe_allow_html=True)
 
     with col2:
-        st.markdown(f"""
+        st.markdown("""
             <div class="login-marca">
-                <div class="logo">{ICONE_LOGO.format(t=26)}</div>
-                <span class="title">Predição de Diabetes</span>
-                <span class="subtitle">Estimativa de risco de diabetes tipo 2 com Machine Learning</span>
+                <span class="title">Acesse o NeuroVita</span>
             </div>
         """, unsafe_allow_html=True)
 
@@ -660,7 +953,6 @@ if not auth.is_logged_in():
 
         with tab1:
             with st.form("login_form"):
-                st.markdown("#### Acesse sua conta")
                 st.text_input("Email", key="email_login", placeholder="seu@email.com")
                 st.text_input("Senha", type="password", key="senha_login", placeholder="Sua senha")
 
@@ -886,20 +1178,20 @@ MENU = [
     ("Principal", [
         ("Início", "Início", ":material/home:"),
         ("Meu Diário", "Meu diário", ":material/menu_book:"),
-        ("Histórico & Estatísticas", "Histórico", ":material/history:"),
-    ]),
-    ("Avaliações", [
-        ("Modelo Comportamental", "Questionário rápido", ":material/assignment:"),
-        ("Modelo Clínico", "Exames laboratoriais", ":material/biotech:"),
+        ("Histórico & Estatísticas", "Avaliações", ":material/monitoring:"),
     ]),
     ("Sobre", [
         ("Comparação", "Sobre os modelos", ":material/info:"),
     ]),
 ]
-PAGINAS = {chave for _, itens in MENU for chave, _, _ in itens} | {"Meu Perfil"}
+# Para o paciente, os dois formulários ficam dentro de "Avaliações" (o item do menu fica marcado neles)
+PAGINAS = {chave for _, itens in MENU for chave, _, _ in itens} | {"Meu Perfil", "Modelo Comportamental", "Modelo Clínico"}
+ITEM_MENU_ATIVO = {"Modelo Comportamental": "Histórico & Estatísticas",
+                   "Modelo Clínico": "Histórico & Estatísticas"} if not e_medico else {}
 if st.session_state.get('pagina') not in PAGINAS:
     st.session_state.pagina = "Início"
 pagina = st.session_state.pagina
+item_ativo = ITEM_MENU_ATIVO.get(pagina, pagina)
 
 nome_exibir = st.session_state.perfil_nome or auth.get_user_email().split('@')[0]
 # Iniciais e saudação ignoram o título ("Dr.", "Dra.") e observações entre parênteses
@@ -912,7 +1204,7 @@ nome_saudacao = f"{titulo_nome} {partes_sem_titulo[0]}".strip()
 with st.sidebar:
     st.markdown(f"""
         <div class="marca">
-            <div class="nome">Predição de Diabetes</div>
+            <div class="nome" style="display:flex;align-items:center;gap:8px">{ICONE_LOGO.format(t=26)}NeuroVita</div>
             <div class="desc">Risco de diabetes tipo 2</div>
         </div>
     """, unsafe_allow_html=True)
@@ -921,7 +1213,7 @@ with st.sidebar:
         st.markdown(f'<div class="grupo-menu">{grupo}</div>', unsafe_allow_html=True)
         for chave, rotulo, icone in itens:
             st.button(rotulo, icon=icone, key=f"nav_{chave}", width="stretch",
-                      type="primary" if pagina == chave else "tertiary",
+                      type="primary" if item_ativo == chave else "tertiary",
                       on_click=ir_para, args=(chave,))
 
     # Perfil fica separado da navegação, num card próprio
@@ -1015,7 +1307,7 @@ if pagina == "Início" and e_medico:
 
 elif pagina == "Início":
     try:
-        predicoes_recentes = supabase_db.obter_ultimas_predicoes(limite=5, user_id=auth.get_user_id())
+        predicoes_recentes = supabase_db.obter_ultimas_predicoes(limite=50, user_id=auth.get_user_id())
     except Exception:
         predicoes_recentes = []
 
@@ -1025,142 +1317,140 @@ elif pagina == "Início":
                   "Acompanhe seu risco de diabetes tipo 2 e sua rotina.", eyebrow="Início")
     with col_acoes:
         col_a, col_b = st.columns(2)
-        if e_medico:
-            col_a.button("Meus pacientes", width="stretch", on_click=ir_para, args=("Meus Pacientes",))
-        else:
-            col_a.button("Registrar no diário", width="stretch", on_click=ir_para, args=("Meu Diário",))
+        col_a.button("Registrar no diário", icon=":material/edit_note:", width="stretch",
+                     on_click=ir_para, args=("Meu Diário",))
         col_b.button("Nova avaliação", icon=":material/add:", type="primary", width="stretch",
                      on_click=ir_para, args=("Modelo Comportamental",))
 
-    # ---- Resumo ----
-    col1, col2, col3 = st.columns(3)
+    # Diário de hoje (calculado antes: o próximo passo depende dele)
+    registros_hoje = diario.carregar_registros(auth.get_user_id(), diario.hoje(), diario.hoje())
+    n_refeicoes = len([r for r in registros_hoje if r['tipo'] == 'refeicao'])
+    minutos = sum(r['dados'].get('minutos', 0) for r in registros_hoje if r['tipo'] == 'atividade')
+    glicemias = [r['dados'] for r in registros_hoje if r['tipo'] == 'glicemia']
+    itens_dia = [
+        ("Refeições", f"{n_refeicoes} registrada{'s' if n_refeicoes > 1 else ''}" if n_refeicoes else ""),
+        ("Atividade física", f"{minutos} min" if minutos else ""),
+        ("Glicemia", f"{glicemias[-1]['valor']} mg/dL" if glicemias else ""),
+    ]
+    feitos = sum(1 for _, valor in itens_dia if valor)
 
-    with col1, st.container(border=True, key="card_ultima", height="stretch"):
-        if predicoes_recentes:
-            ultima = predicoes_recentes[0]
-            elevado = ultima['resultado'] == 1
-            etiqueta = lozenge("Risco elevado", "danger") if elevado else lozenge("Risco baixo", "success")
-            data_ultima = data_local(ultima['created_at']).strftime('%d/%m/%Y')
-            tipo_ultima = "Exames laboratoriais" if ultima['tipo_modelo'] == 'clinico' else "Questionário rápido"
-            limite = carregar_modelo('modelo_clinico' if ultima['tipo_modelo'] == 'clinico'
-                                     else 'modelo_comportamental')[1]['threshold']
-            frase = ("Acima do limite: vale conversar com um médico." if elevado
-                     else "Na faixa verde: nenhum sinal de risco elevado.")
-            st.markdown(
-                f'<div class="card-row"><span class="card-title">Última avaliação</span>{etiqueta}</div>'
-                f'<div class="card-big">{formatar_pct(ultima["probabilidade"])}</div>'
-                f'{escala_risco(ultima["probabilidade"], limite)}'
-                f'<div class="card-text">{frase}</div>'
-                f'<div class="card-note">{tipo_ultima} · {data_ultima}</div>', unsafe_allow_html=True)
-        else:
-            st.markdown('<div class="card-title">Última avaliação</div>'
-                        '<div class="card-text">Você ainda não fez nenhuma avaliação.</div>', unsafe_allow_html=True)
-        st.button("Ver histórico", key="ir_historico", type="tertiary",
-                  on_click=ir_para, args=("Histórico & Estatísticas",))
+    # Próximo passo: a ação mais útil agora, em ordem de prioridade
+    imc_perfil = st.session_state.perfil_imc
+    if predicoes_recentes and predicoes_recentes[0]['resultado'] == 1:
+        texto_passo = ("Sua última avaliação indicou risco elevado. Procure um médico e leve o "
+                       "relatório em PDF gerado na avaliação.")
+        destino, rotulo_passo = "Modelo Clínico", "Avaliar com exames"
+    elif not predicoes_recentes:
+        texto_passo = "Faça sua primeira avaliação. O questionário rápido leva um minuto e não precisa de exames."
+        destino, rotulo_passo = "Modelo Comportamental", "Começar questionário"
+    elif not st.session_state.perfil_preenchido:
+        texto_passo = "Complete seu perfil: idade, sexo, altura e peso preenchem as avaliações sozinhos."
+        destino, rotulo_passo = "Meu Perfil", "Completar perfil"
+    elif imc_perfil >= 25:
+        texto_passo = (f"Seu IMC ({num(imc_perfil)}) está na faixa de {faixa_imc(imc_perfil)[0].lower()}. "
+                       "Chegar abaixo de 25 com alimentação e exercícios reduz o risco.")
+        destino, rotulo_passo = "Meu Diário", "Registrar atividade"
+    elif feitos < len(itens_dia):
+        texto_passo = ("Registrar refeições, atividade e glicemia todo dia mostra como sua rotina "
+                       "afeta sua saúde ao longo do tempo.")
+        destino, rotulo_passo = "Meu Diário", "Preencher o diário de hoje"
+    else:
+        texto_passo = "Continue com hábitos saudáveis e refaça a avaliação uma vez por ano."
+        destino, rotulo_passo = "Modelo Comportamental", "Nova avaliação"
 
-    with col2, st.container(border=True, key="card_diario", height="stretch"):
-        if e_medico:
-            try:
-                n_pacientes = len(medico._rpc('meus_pacientes'))
-            except Exception:
-                n_pacientes = None
-            st.markdown(
-                f'<div class="card-title">Meus pacientes</div>'
-                f'<div class="card-big">{n_pacientes if n_pacientes is not None else "—"}</div>'
-                f'<div class="card-note">compartilham os dados com você</div>', unsafe_allow_html=True)
-            st.button("Abrir pacientes", key="ir_pacientes", type="tertiary", on_click=ir_para, args=("Meus Pacientes",))
-        else:
-            registros_hoje = diario.carregar_registros(auth.get_user_id(), diario.hoje(), diario.hoje())
-            n_refeicoes = len([r for r in registros_hoje if r['tipo'] == 'refeicao'])
-            minutos = sum(r['dados'].get('minutos', 0) for r in registros_hoje if r['tipo'] == 'atividade')
-            glicemias = [r['dados'] for r in registros_hoje if r['tipo'] == 'glicemia']
-            itens_dia = [
-                ("Refeições", f"{n_refeicoes} registrada{'s' if n_refeicoes > 1 else ''}" if n_refeicoes else ""),
-                ("Atividade física", f"{minutos} min" if minutos else ""),
-                ("Glicemia", f"{glicemias[-1]['valor']} mg/dL" if glicemias else ""),
-            ]
-            feitos = sum(1 for _, valor in itens_dia if valor)
+    # ---- Faixa principal: risco + próximo passo | diário de hoje ----
+    with st.container(key="painel_topo"):
+        col_risco, col_dia = st.columns([2, 1], gap="large")
 
-            linhas = "".join(
-                f'<div class="card-row" style="justify-content: flex-start">'
-                f'<span class="estado {"success" if valor else "neutral"}">{"✓" if valor else "–"}</span>'
-                f'<span style="flex: 1; color: var(--subtle)">{rotulo}</span>'
-                f'<span style="color: {"var(--heading)" if valor else "var(--muted)"}; font-weight: 500">'
-                f'{valor or "Falta registrar"}</span></div>'
+        with col_risco, st.container(key="painel_risco"):
+            if predicoes_recentes:
+                ultima = predicoes_recentes[0]
+                elevado = ultima['resultado'] == 1
+                etiqueta = lozenge("Risco elevado", "danger") if elevado else lozenge("Risco baixo", "success")
+                limite = carregar_modelo('modelo_clinico' if ultima['tipo_modelo'] == 'clinico'
+                                         else 'modelo_comportamental')[1]['threshold']
+                valor = num(ultima['probabilidade'] * 100)
+                st.markdown(
+                    f'<div class="card-row" style="align-items: flex-start"><div>'
+                    f'<div class="rotulo-secao">Última avaliação</div>'
+                    f'<div class="risco-hero"><b>{valor}</b><span>%</span></div>'
+                    f'<div class="card-note">{NOME_AVALIACAO[ultima["tipo_modelo"]]} · '
+                    f'{data_local(ultima["created_at"]):%d/%m/%Y} · probabilidade estimada pelo modelo</div>'
+                    f'</div>{etiqueta}</div>'
+                    f'{escala_risco(ultima["probabilidade"], limite, ponteiro="Atual")}'
+                    f'{legenda_risco(limite)}', unsafe_allow_html=True)
+            else:
+                st.markdown('<div class="rotulo-secao">Última avaliação</div>'
+                            '<div class="risco-hero"><b>—</b></div>'
+                            '<div class="card-text">Você ainda não fez nenhuma avaliação. O resultado aparece aqui, '
+                            'numa régua de risco baixo a elevado.</div>', unsafe_allow_html=True)
+
+            with st.container(key="chamada_passo"):
+                st.markdown(f'<div class="chamada"><span class="estado info">i</span>'
+                            f'<div><b>Próximo passo</b>{texto_passo}</div></div>', unsafe_allow_html=True)
+                st.button(rotulo_passo, key="ir_passo", type="primary", icon=":material/arrow_forward:",
+                          icon_position="right", on_click=ir_para, args=(destino,))
+
+        with col_dia, st.container(key="painel_diario"):
+            tarefas = "".join(
+                f'<div class="tarefa{" feita" if valor else ""}"><span class="caixa">{"✓" if valor else ""}</span>'
+                f'<div><div class="nome">{rotulo}</div><div class="valor">{valor or "Falta registrar"}</div></div></div>'
                 for rotulo, valor in itens_dia)
             st.markdown(
-                f'<div class="card-row"><span class="card-title">Diário de hoje</span>'
-                f'<span class="card-note">{feitos} de {len(itens_dia)}</span></div>'
-                f'<div class="progresso"><div style="width: {feitos / len(itens_dia) * 100:.0f}%"></div></div>'
-                f'{linhas}', unsafe_allow_html=True)
-            st.button("Abrir diário", key="ir_diario", type="tertiary", on_click=ir_para, args=("Meu Diário",))
-
-    with col3, st.container(border=True, key="card_passo", height="stretch"):
-        imc_perfil = st.session_state.perfil_imc
-        if predicoes_recentes and predicoes_recentes[0]['resultado'] == 1:
-            texto_passo = ("Sua última avaliação indicou risco elevado. Procure um médico e leve o "
-                           "relatório em PDF gerado na avaliação.")
-            destino, rotulo_passo = "Modelo Clínico", "Avaliar com exames"
-        elif not predicoes_recentes:
-            texto_passo = "Faça sua primeira avaliação. O questionário rápido leva um minuto e não precisa de exames."
-            destino, rotulo_passo = "Modelo Comportamental", "Começar questionário"
-        elif not st.session_state.perfil_preenchido:
-            texto_passo = "Complete seu perfil: idade, sexo, altura e peso preenchem as avaliações sozinhos."
-            destino, rotulo_passo = "Meu Perfil", "Completar perfil"
-        elif imc_perfil >= 25 and not e_medico:
-            texto_passo = (f"Seu IMC ({num(imc_perfil)}) está na faixa de {faixa_imc(imc_perfil)[0].lower()}. "
-                           "Chegar abaixo de 25 com alimentação e exercícios reduz o risco.")
-            destino, rotulo_passo = "Meu Diário", "Registrar atividade"
-        elif not e_medico and feitos < len(itens_dia):
-            texto_passo = ("Registrar refeições, atividade e glicemia todo dia mostra como sua rotina "
-                           "afeta sua saúde ao longo do tempo.")
-            destino, rotulo_passo = "Meu Diário", "Preencher o diário de hoje"
-        else:
-            texto_passo = "Continue com hábitos saudáveis e refaça a avaliação uma vez por ano."
-            destino, rotulo_passo = "Modelo Comportamental", "Nova avaliação"
-        st.markdown(f'<div class="card-title">Próximo passo</div>'
-                    f'<div class="card-text">{texto_passo}</div>', unsafe_allow_html=True)
-        st.button(rotulo_passo, key="ir_passo", type="primary", width="stretch", on_click=ir_para, args=(destino,))
+                f'<div class="card-row"><span class="rotulo-secao">Diário de hoje</span>'
+                f'<span class="contagem">{feitos} de {len(itens_dia)} feitos</span></div>'
+                f'<div class="tarefas">{tarefas}</div>', unsafe_allow_html=True)
+            st.button("Abrir diário", key="ir_diario", type="tertiary", icon=":material/arrow_forward:",
+                      icon_position="right", on_click=ir_para, args=("Meu Diário",))
 
     # ---- Nova avaliação ----
-    st.markdown("### Nova avaliação")
+    st.markdown('<div class="secao-topo"><div><div class="titulo">Nova avaliação</div>'
+                '<div class="nota">Comece pelo questionário; se tiver exames de sangue, use os dois.</div></div></div>',
+                unsafe_allow_html=True)
+    icone_questionario = ('<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+                          'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+                          '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/>'
+                          '<path d="M9 10h6M9 14h6M9 18h3"/></svg>')
+    icone_exames = ('<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+                    'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+                    '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/></svg>')
     col1, col2 = st.columns(2)
     with col1, st.container(border=True, key="card_questionario", height="stretch"):
         st.markdown(
-            '<div class="card-row"><span class="card-title">Questionário rápido</span>' + lozenge("Sem exames", "info") + '</div>'
+            f'<div class="card-row" style="align-items: flex-start"><div class="icone-tile">{icone_questionario}</div>'
+            f'{lozenge("Sem exames", "info")}</div>'
+            '<div class="titulo-serifa">Questionário rápido</div>'
             '<div class="card-text">8 perguntas simples sobre você e seus hábitos, como peso, pressão e atividade física.</div>'
-            '<div class="card-note">' + ('XGBoost · BRFSS 2015 · AUC 0,821' if e_medico
-                                         else 'Leva 1 minuto · bom para começar') + '</div>', unsafe_allow_html=True)
-        st.button("Responder questionário", key="ir_comportamental", width="stretch",
+            '<div class="card-note">Leva 1 minuto · bom para começar</div>', unsafe_allow_html=True)
+        st.button("Responder questionário", key="ir_comportamental", type="tertiary",
+                  icon=":material/arrow_forward:", icon_position="right",
                   on_click=ir_para, args=("Modelo Comportamental",))
     with col2, st.container(border=True, key="card_exames", height="stretch"):
         st.markdown(
-            '<div class="card-row"><span class="card-title">Exames laboratoriais</span>' + lozenge("Mais preciso", "success") + '</div>'
+            f'<div class="card-row" style="align-items: flex-start"><div class="icone-tile">{icone_exames}</div>'
+            f'{lozenge("Mais preciso", "success")}</div>'
+            '<div class="titulo-serifa">Exames laboratoriais</div>'
             '<div class="card-text">Use os resultados dos seus exames de sangue, como a curva glicêmica (TOTG) e a insulina.</div>'
-            
-            '<div class="card-note">' + ('Random Forest · Pima Indians · AUC 0,839' if e_medico
-                                         else 'Leva 2 minutos · precisa ter os exames em mãos') + '</div>',
-            unsafe_allow_html=True)
-        st.button("Informar exames", key="ir_clinico", width="stretch", on_click=ir_para, args=("Modelo Clínico",))
+            '<div class="card-note">Leva 2 minutos · precisa ter os exames em mãos</div>', unsafe_allow_html=True)
+        st.button("Informar exames", key="ir_clinico", type="tertiary",
+                  icon=":material/arrow_forward:", icon_position="right",
+                  on_click=ir_para, args=("Modelo Clínico",))
 
-    # ---- Histórico recente ----
-    st.markdown("### Histórico recente")
+    # ---- Evolução e últimas avaliações ----
     if predicoes_recentes:
-        linhas = ""
-        for pred in predicoes_recentes:
-            data_pred = data_local(pred['created_at']).strftime('%d/%m/%Y')
-            tipo_pred = "Exames laboratoriais" if pred['tipo_modelo'] == 'clinico' else "Questionário rápido"
-            etiqueta = lozenge("Risco elevado", "danger") if pred['resultado'] == 1 else lozenge("Risco baixo", "success")
-            linhas += (f"<tr><td>{data_pred}</td><td style='color: var(--heading)'>{tipo_pred}</td>"
-                       f"<td style='color: var(--heading)'>{formatar_pct(pred['probabilidade'])}</td><td>{etiqueta}</td></tr>")
-        st.markdown(f"""
-            <div class="tabela-card"><table class="tabela">
-                <thead><tr><th>Data</th><th>Avaliação</th><th>Probabilidade</th><th>Resultado</th></tr></thead>
-                <tbody>{linhas}</tbody>
-            </table></div>
-        """, unsafe_allow_html=True)
+        col_evolucao, col_lista = st.columns([3, 2], gap="large")
+        with col_evolucao:
+            secao_evolucao(predicoes_recentes, "Cada ponto é uma avaliação; o tracejado é o limiar de risco elevado.")
+        with col_lista:
+            titulo_lista("Últimas avaliações", "Clique numa avaliação para ver as respostas.")
+            lista_avaliacoes(predicoes_recentes[:5])
+            st.button("Ver todas as avaliações", key="ir_historico_completo", type="tertiary",
+                      icon=":material/arrow_forward:", icon_position="right",
+                      on_click=ir_para, args=("Histórico & Estatísticas",))
     else:
-        st.info("Suas avaliações vão aparecer aqui.")
+        st.markdown('<div class="secao-topo"><div><div class="titulo">Evolução do risco</div>'
+                    '<div class="nota">Suas avaliações e a evolução do risco vão aparecer aqui.</div></div></div>',
+                    unsafe_allow_html=True)
 
 
 # ============================================================================
@@ -1273,35 +1563,98 @@ elif pagina == "Modelo Clínico":
         cabecalho("Calculadora com exames", "Estime o risco de um paciente durante a consulta. "
                   "O resultado não é salvo.", eyebrow="Ferramentas")
     else:
-        cabecalho("Exames laboratoriais", "Estimativa de risco a partir de exames de sangue e medidas clínicas.",
-                  eyebrow="Avaliações")
+        voltar_para_avaliacoes()
+        cabecalho("Exames laboratoriais", "Estimativa de risco a partir da curva glicêmica (TOTG) e de outros "
+                  "exames. Mais precisa que o questionário, mas não é um diagnóstico.", eyebrow="Avaliações")
 
-    st.info("Informe a **glicemia do TOTG 2h** (2 horas após tomar glicose), não a de jejum, e a pressão "
-            f"**diastólica** (o número de baixo). Insulina e dobra cutânea podem ficar em 0 se {quem} não tiver.")
+    analisar = False
+    # O modelo usa a glicemia 2 horas após tomar glicose (TOTG); com a de jejum o resultado sai errado
+    tem_totg = "Sim" if e_medico else st.segmented_control(
+        "Você tem o resultado do TOTG (curva glicêmica)?", ["Sim", "Não"], key="clin_tem_totg",
+        help="No TOTG você toma um líquido com glicose e a glicemia é medida 2 horas depois. "
+             "É diferente da glicemia de jejum, o exame mais comum.")
 
-    with st.container(border=True, key="card_form_clinico"):
-        if e_medico:
-            nome_relatorio = st.text_input("Nome do paciente (opcional, só aparece no PDF)")
-        elif st.session_state.perfil_preenchido and st.session_state.perfil_imc > 0:
-            st.caption(f"Idade e IMC vêm do seu perfil ({st.session_state.perfil_idade} anos, "
-                       f"IMC {num(st.session_state.perfil_imc)}).")
-        col1, col2, col3, col4 = st.columns(4)
-        glucose = col1.number_input("Glicemia TOTG 2h (mg/dL)", min_value=0, max_value=250, value=120,
-                                    help="Glicemia 2 horas após ingerir glicose (teste oral de tolerância à glicose). "
-                                         "Não é a glicemia de jejum.")
-        blood_pressure = col2.number_input("Pressão diastólica (mm Hg)", min_value=0, max_value=150, value=80,
-                                           help="O número de baixo da pressão. Ex.: em 120/80, informe 80.")
-        bmi = col3.number_input("IMC", min_value=10.0, max_value=70.0, value=imc_inicial, step=0.1)
-        age = col4.number_input("Idade (anos)", min_value=18, max_value=120, value=idade_inicial)
-        insulin = col1.number_input("Insulina sérica (µU/ml)", min_value=0, max_value=900, value=80,
-                                    help="Deixe 0 se não tiver esse exame.")
-        skin_thickness = col2.number_input("Dobra cutânea (mm)", min_value=0, max_value=100, value=20,
-                                           help="Dobra cutânea do tríceps. Deixe 0 se não tiver essa medida.")
-        pregnancies = col3.number_input("Número de gestações", min_value=0, max_value=20, value=0)
-        diabetes_pedigree = col4.number_input("Função pedigree de diabetes", min_value=0.0, max_value=3.0,
-                                              value=0.5, step=0.01,
-                                              help="Resume o histórico de diabetes na família. 0,5 é um valor típico.")
-        analisar = st.button("Analisar risco", key="btn_clinico", type="primary", width="stretch")
+    if tem_totg == "Não":
+        with st.container(key="chamada_passo"):
+            st.markdown('<div class="chamada"><span class="estado info">i</span><div><b>Sem o TOTG, use o questionário'
+                        '</b>Este modelo precisa da glicemia medida 2 horas depois de tomar glicose; com a glicemia de '
+                        'jejum o resultado sairia errado. Faça o questionário rápido e, se ele indicar risco, peça o '
+                        'TOTG ao seu médico.</div></div>', unsafe_allow_html=True)
+            st.button("Fazer o questionário rápido", key="clin_ir_questionario", type="primary",
+                      icon=":material/arrow_forward:", icon_position="right",
+                      on_click=ir_para, args=("Modelo Comportamental",))
+
+    elif tem_totg == "Sim":
+        with st.container(border=True, key="card_form_clinico"):
+            # Idade, sexo e IMC: do perfil do paciente (resumo com opção de trocar) ou digitados pelo médico
+            perfil_completo = (usar_perfil and st.session_state.perfil_preenchido and st.session_state.perfil_imc > 0
+                               and st.session_state.perfil_idade >= 18)
+            if e_medico:
+                nome_relatorio = st.text_input("Nome do paciente (opcional, só aparece no PDF)")
+            if perfil_completo:
+                col_resumo, col_troca = st.columns([3, 1], vertical_alignment="center")
+                col_resumo.markdown(
+                    f'<div class="resumo-perfil"><span class="rotulo-secao">Do seu perfil</span>'
+                    f'<span>{idade_inicial} anos · {st.session_state.perfil_sexo} · IMC {num(imc_inicial)}</span></div>',
+                    unsafe_allow_html=True)
+                outros_valores = col_troca.toggle("Usar outros valores", key="clin_outros_valores")
+            else:
+                st.markdown(f'<span class="rotulo-secao">{"Dados do paciente" if e_medico else "Sobre você"}</span>',
+                            unsafe_allow_html=True)
+                outros_valores = True
+            if outros_valores:
+                col1, col2, col3 = st.columns(3)
+                age = col1.number_input("Idade (anos)", min_value=18, max_value=120, value=idade_inicial)
+                sexo_clinico = col2.selectbox("Sexo", ["Masculino", "Feminino"], index=sexo_inicial)
+                bmi = col3.number_input("IMC", min_value=10.0, max_value=70.0, value=imc_inicial, step=0.1)
+            else:
+                age, bmi, sexo_clinico = idade_inicial, imc_inicial, st.session_state.perfil_sexo
+
+            st.markdown('<span class="rotulo-secao" style="display: block; padding-top: 8px">Exames</span>',
+                        unsafe_allow_html=True)
+            col1, col2, col3 = st.columns(3)
+            glucose = col1.number_input("Glicemia do TOTG, 2 horas (mg/dL)", min_value=40, max_value=400, value=None,
+                                        placeholder="Obrigatório", key="clin_glicose",
+                                        help="Glicemia medida 2 horas depois de tomar glicose. Não é a de jejum.")
+            insulin = col2.number_input("Insulina sérica (µU/ml)", min_value=1, max_value=900, value=None,
+                                        placeholder="Opcional", key="clin_insulina",
+                                        help="Deixe em branco se não tiver: o modelo usa um valor típico.")
+            blood_pressure = col3.number_input("Pressão diastólica (mm Hg)", min_value=30, max_value=150, value=None,
+                                               placeholder="Opcional", key="clin_pressao",
+                                               help="O número de baixo da pressão: em 12 por 8 (120/80), informe 80.")
+            if glucose is not None and glucose < 70:
+                st.caption(":orange[Valor baixo para um TOTG. Confira se não é a glicemia de jejum.]")
+
+            with st.expander("Outras medidas (opcionais)"):
+                col1, col2, col3 = st.columns(3)
+                skin_thickness = col1.number_input("Dobra cutânea do tríceps (mm)", min_value=1, max_value=100,
+                                                   value=None, placeholder="Opcional", key="clin_dobra",
+                                                   help="Medida com adipômetro na parte de trás do braço. "
+                                                        "Deixe em branco se não tiver.")
+                if sexo_clinico == "Feminino":
+                    pregnancies = col2.number_input("Número de gestações", min_value=0, max_value=20, value=0,
+                                                    key="clin_gestacoes")
+                else:
+                    pregnancies = 0
+                diabetes_pedigree = col3.number_input(
+                    "Função pedigree de diabetes", min_value=0.0, max_value=3.0, value=0.5, step=0.01,
+                    key="clin_pedigree",
+                    help="Índice do estudo original que resume quantos parentes têm diabetes e em que idade. "
+                         "Sem esse cálculo, mantenha 0,5, um valor típico.")
+
+            if sexo_clinico == "Masculino":
+                st.markdown('<div class="significado"><b>Atenção:</b> este modelo foi treinado só com mulheres (base Pima, '
+                            '768 pacientes). Para homens o resultado é uma aproximação; '
+                            + ('considere também o questionário de triagem.' if e_medico else
+                               'compare com o questionário rápido.') + '</div>', unsafe_allow_html=True)
+            analisar = st.button("Analisar risco" if glucose is not None else "Informe a glicemia do TOTG para analisar",
+                                 key="btn_clinico", type="primary", width="stretch", disabled=glucose is None)
+
+        # Exame não informado vai como 0, que o modelo trata como "não medido" (usa a mediana da base de treino)
+        glucose = glucose or 0
+        insulin = insulin or 0
+        blood_pressure = blood_pressure or 0
+        skin_thickness = skin_thickness or 0
 
     if analisar:
         try:
@@ -1332,8 +1685,9 @@ elif pagina == "Modelo Clínico":
                     probabilidade=float(probabilidade),
                     resultado=int(predicao),
                     dados_input={
-                        'glucose': glucose, 'bmi': bmi, 'age': age,
-                        'insulin': insulin, 'blood_pressure': blood_pressure
+                        'glucose': glucose, 'bmi': bmi, 'age': age, 'sex': sexo_clinico,
+                        'insulin': insulin, 'blood_pressure': blood_pressure, 'skin_thickness': skin_thickness,
+                        'pregnancies': pregnancies, 'pedigree': diabetes_pedigree,
                     },
                     session_id=st.session_state.session_id,
                 )
@@ -1456,13 +1810,13 @@ elif pagina == "Modelo Clínico":
                     probabilidade=probabilidade,
                     dados_paciente={
                         'Idade': age,
-                        'Sexo': st.session_state.perfil_sexo if usar_perfil else "Não informado",
-                        'Glicemia (mg/dL)': glucose,
-                        'Insulina (µU/ml)': insulin,
-                        'Pressão Arterial (mm Hg)': blood_pressure,
-                        'Espessura da Pele (mm)': skin_thickness,
+                        'Sexo': sexo_clinico,
+                        'Glicemia TOTG 2h (mg/dL)': glucose,
+                        'Insulina (µU/ml)': insulin or "Não informado",
+                        'Pressão diastólica (mm Hg)': blood_pressure or "Não informado",
+                        'Dobra cutânea (mm)': skin_thickness or "Não informado",
                         'IMC': bmi,
-                        'Gestações': pregnancies,
+                        **({'Gestações': pregnancies} if sexo_clinico == "Feminino" else {}),
                         'Função Pedigree': diabetes_pedigree,
                     },
                     # reportlab usa <b>, não markdown
@@ -1491,25 +1845,74 @@ elif pagina == "Modelo Comportamental":
         cabecalho("Questionário de triagem", "Estime o risco de um paciente sem exames, durante a consulta. "
                   "O resultado não é salvo.", eyebrow="Ferramentas")
     else:
-        cabecalho("Questionário rápido", "Estimativa de risco a partir de hábitos e condições de saúde, sem exames.",
-                  eyebrow="Avaliações")
-    st.caption("Estima o risco de **pré-diabetes ou diabetes**: na base usada (BRFSS 2015) os dois são agrupados, "
-               "e o diagnóstico é autorreferido pelos entrevistados.")
+        voltar_para_avaliacoes()
+        cabecalho("Questionário rápido", "Cinco perguntas sobre sua saúde e seus hábitos. É uma triagem: indica se "
+                  "vale fazer exames, não é um diagnóstico.", eyebrow="Avaliações")
 
     opcoes_saude = ["Excelente", "Muito boa", "Boa", "Razoável", "Ruim"]
     with st.container(border=True, key="card_form_comportamental"):
-        col1, col2, col3, col4 = st.columns(4)
-        idade_brfss = col1.number_input("Idade (anos)", min_value=18, max_value=120, value=idade_inicial)
-        sexo_brfss = col2.selectbox("Sexo", ["Masculino", "Feminino"], index=sexo_inicial)
-        bmi_brfss = col3.number_input("IMC", min_value=10.0, max_value=70.0, value=imc_inicial)
-        gen_health = col4.selectbox("Saúde autoavaliada pelo paciente" if e_medico else "Como você avalia sua saúde?",
-                                    opcoes_saude, index=2)
-        high_bp = col1.selectbox("Pressão alta?", ["Não", "Sim"])
-        high_chol = col2.selectbox("Colesterol alto?", ["Não", "Sim"])
-        phys_activity = col3.selectbox("Atividade física no último mês?", ["Não", "Sim"])
-        smoker = col4.selectbox("Fumou 100 cigarros na vida?", ["Não", "Sim"],
-                                help="Pergunta do BRFSS para identificar quem é ou já foi fumante.")
-        analisar = st.button("Analisar risco", key="btn_comportamental", type="primary", width="stretch")
+        # Idade, sexo e IMC: do perfil do paciente (resumo com opção de trocar) ou digitados pelo médico
+        perfil_completo = (usar_perfil and st.session_state.perfil_preenchido and st.session_state.perfil_imc > 0
+                           and st.session_state.perfil_idade >= 18)
+        if perfil_completo:
+            col_resumo, col_troca = st.columns([3, 1], vertical_alignment="center")
+            col_resumo.markdown(
+                f'<div class="resumo-perfil"><span class="rotulo-secao">Do seu perfil</span>'
+                f'<span>{idade_inicial} anos · {st.session_state.perfil_sexo} · IMC {num(imc_inicial)}</span></div>',
+                unsafe_allow_html=True)
+            outros_valores = col_troca.toggle("Usar outros valores", key="comp_outros_valores")
+        else:
+            st.markdown(f'<span class="rotulo-secao">{"Dados do paciente" if e_medico else "Sobre você"}</span>',
+                        unsafe_allow_html=True)
+            outros_valores = True
+        if outros_valores:
+            col1, col2, col3 = st.columns(3)
+            idade_brfss = col1.number_input("Idade (anos)", min_value=18, max_value=120, value=idade_inicial)
+            sexo_brfss = col2.selectbox("Sexo", ["Masculino", "Feminino"], index=sexo_inicial)
+            bmi_brfss = col3.number_input("IMC", min_value=10.0, max_value=70.0, value=imc_inicial, step=0.1)
+        else:
+            idade_brfss, bmi_brfss = idade_inicial, imc_inicial
+            sexo_brfss = st.session_state.perfil_sexo
+
+        # As perguntas seguem o texto do BRFSS, a pesquisa usada para treinar o modelo
+        perguntas = [
+            ("pressao", "Algum médico já disse que " + ("o paciente tem" if e_medico else "você tem") + " pressão alta?",
+             "Não vale pressão alta só durante a gravidez.", ["Não", "Sim"]),
+            ("colesterol", "Algum médico já disse que " + ("o paciente tem" if e_medico else "você tem")
+             + " colesterol alto?", "", ["Não", "Sim"]),
+            ("atividade", ("O paciente fez" if e_medico else "Você fez") + " alguma atividade física nos últimos 30 dias?",
+             "Caminhada, esporte, academia ou outro exercício, sem contar o trabalho.", ["Não", "Sim"]),
+            ("cigarro", ("O paciente já fumou" if e_medico else "Você já fumou") + " pelo menos 100 cigarros na vida?",
+             "Cerca de 5 maços, somando a vida toda. Identifica quem é ou já foi fumante.", ["Não", "Sim"]),
+            ("saude", "Em geral, como " + ("o paciente diz que é a saúde dele" if e_medico else "você diria que é sua saúde")
+             + "?", "", opcoes_saude),
+        ]
+        st.markdown('<span class="rotulo-secao" style="display: block; padding-top: 8px">Perguntas</span>',
+                    unsafe_allow_html=True)
+        respostas = {}
+        for i, (chave, texto, ajuda, opcoes) in enumerate(perguntas, start=1):
+            with st.container(key=f"pergunta_{chave}"):
+                col_texto, col_opcoes = st.columns([3, 2] if len(opcoes) == 2 else [2, 3], vertical_alignment="center")
+                col_texto.markdown(
+                    f'<div class="pergunta"><span class="numero">{i}</span><div><b>{texto}</b>'
+                    + (f'<small>{ajuda}</small>' if ajuda else '') + '</div></div>', unsafe_allow_html=True)
+                respostas[chave] = col_opcoes.segmented_control(texto, opcoes, key=f"comp_{chave}",
+                                                                label_visibility="collapsed")
+        high_bp, high_chol = respostas['pressao'], respostas['colesterol']
+        phys_activity, smoker, gen_health = respostas['atividade'], respostas['cigarro'], respostas['saude']
+
+        faltam = sum(1 for r in respostas.values() if r is None)
+        if usar_perfil and hist_familiar_avaliado == "Sim":
+            st.markdown('<div class="significado"><b>Diabetes na família:</b> este modelo não usa o histórico '
+                        'familiar do seu perfil, porque a pesquisa em que ele foi treinado não tinha essa pergunta. '
+                        'Mesmo assim é um fator de risco importante: faça glicemia de jejum ao menos uma vez por ano.'
+                        '</div>', unsafe_allow_html=True)
+        analisar = st.button("Analisar risco" if not faltam else
+                             f"Responda {'a pergunta que falta' if faltam == 1 else f'as {faltam} perguntas que faltam'}",
+                             key="btn_comportamental", type="primary", width="stretch", disabled=bool(faltam))
+        st.markdown('<div class="card-note">Estima o risco de <b>pré-diabetes ou diabetes</b> (agrupados na base de '
+                    'treino, o BRFSS 2015, com diagnóstico autorreferido). Detalhes em <i>Sobre os modelos</i>.</div>',
+                    unsafe_allow_html=True)
 
     if analisar:
         modelo_comp, meta_comp = carregar_modelo('modelo_comportamental')
@@ -1609,62 +2012,42 @@ elif pagina == "Modelo Comportamental":
 
 elif pagina == "Comparação":
     cabecalho("Sobre os modelos", "Como cada avaliação funciona e quando usar cada uma.", eyebrow="Sobre")
-    
+
+    st.markdown(
+        '<div class="passos">'
+        '<div class="passo"><span class="numero">1</span><div><b>Triagem com o questionário</b>'
+        'Sem custo e sem exames: identifica quem deve investigar mais.</div></div>'
+        '<div class="passo"><span class="numero">2</span><div><b>Confirmação com exames</b>'
+        'Com a curva glicêmica e a insulina, a estimativa fica mais precisa.</div></div>'
+        '</div>', unsafe_allow_html=True)
+
+    def card_modelo(titulo, etiqueta, metricas, vantagens, desvantagens):
+        celulas = "".join(f'<div><span>{rotulo}</span><b>{valor}</b></div>' for rotulo, valor in metricas)
+        itens = lambda lista: "".join(f"<li>{i}</li>" for i in lista)
+        st.markdown(f"""<div class="card">
+<div class="card-row"><span class="titulo-serifa">{titulo}</span>{etiqueta}</div>
+<div class="tecnico">{celulas}</div>
+<div class="pros-contras"><div><span class="rotulo-secao">Vantagens</span><ul>{itens(vantagens)}</ul></div>
+<div><span class="rotulo-secao">Limitações</span><ul>{itens(desvantagens)}</ul></div></div>
+</div>""", unsafe_allow_html=True)
+
     col1, col2 = st.columns(2)
-    
     with col1:
-        st.markdown("""
-        <div class="card">
-            <h3>Modelo Clínico</h3>
-            <p><strong>Dataset:</strong> Pima Indians (768 registros)</p>
-            <p><strong>F1-Score:</strong> 0,69</p>
-            <p><strong>Precisão:</strong> 59,9%</p>
-            <p><strong>Recall:</strong> 82,2%</p>
-            <hr>
-            <p><strong>Vantagens:</strong></p>
-            <ul>
-                <li>Alta precisão</li>
-                <li>Features preditivas</li>
-            </ul>
-            <p><strong>Desvantagens:</strong></p>
-            <ul>
-                <li>Requer exames (R$ 50-100)</li>
-            </ul>
-        </div>
-        """, unsafe_allow_html=True)
-    
+        card_modelo("Questionário rápido", lozenge("Sem exames", "info"),
+                    [("Base de dados", "BRFSS (253 mil)"), ("F1-Score", "0,46"), ("Precisão", "36,7%"),
+                     ("Recall", "61,1%")],
+                    ["Sem custo (R$ 0)", "Triagem rápida, em 1 minuto"],
+                    ["Menor precisão", "Agrupa pré-diabetes e diabetes"])
     with col2:
-        st.markdown("""
-        <div class="card">
-            <h3>Modelo Comportamental</h3>
-            <p><strong>Dataset:</strong> BRFSS (253k registros)</p>
-            <p><strong>F1-Score:</strong> 0,46</p>
-            <p><strong>Precisão:</strong> 36,7%</p>
-            <p><strong>Recall:</strong> 61,1%</p>
-            <hr>
-            <p><strong>Vantagens:</strong></p>
-            <ul>
-                <li>Sem custo (R$ 0)</li>
-                <li>Triagem rápida</li>
-            </ul>
-            <p><strong>Desvantagens:</strong></p>
-            <ul>
-                <li>Menor precisão</li>
-            </ul>
-        </div>
-        """, unsafe_allow_html=True)
-    
-    st.markdown("---")
-    st.success("""
-    ### Conclusão
-    
-    **Sistema Híbrido de 2 Fases:**
-    
-    1. **Triagem Inicial:** Modelo Comportamental (grátis)
-    2. **Diagnóstico Preciso:** Modelo Clínico (com exames)
-    
-    **Resultado:** Melhor custo-benefício!
-    """)
+        card_modelo("Exames laboratoriais", lozenge("Mais preciso", "success"),
+                    [("Base de dados", "Pima Indians (768)"), ("F1-Score", "0,69"), ("Precisão", "59,9%"),
+                     ("Recall", "82,2%")],
+                    ["Maior precisão", "Variáveis mais preditivas"],
+                    ["Requer exames (R$ 50-100)"])
+
+    st.markdown('<div class="significado"><b>Conclusão:</b> o sistema híbrido de duas fases (triagem gratuita '
+                'pelo questionário e confirmação com exames) tem o melhor custo-benefício. Nenhum dos dois '
+                'substitui o diagnóstico médico.</div>', unsafe_allow_html=True)
 
 
 # ============================================================================
@@ -1672,164 +2055,60 @@ elif pagina == "Comparação":
 # ============================================================================
 
 elif pagina == "Histórico & Estatísticas":
-    cabecalho("Histórico", "Suas avaliações anteriores e a evolução do risco.", eyebrow="Principal")
-    
-    # Obter predições do usuário
+    col_titulo, col_acoes = st.columns([3, 2], vertical_alignment="bottom")
+    with col_titulo:
+        cabecalho("Avaliações", "Faça uma nova avaliação e acompanhe a evolução do seu risco.", eyebrow="Principal")
+    with col_acoes:
+        col_a, col_b = st.columns(2)
+        col_a.button("Com exames", icon=":material/biotech:", width="stretch",
+                     on_click=ir_para, args=("Modelo Clínico",))
+        col_b.button("Questionário", icon=":material/add:", type="primary", width="stretch",
+                     on_click=ir_para, args=("Modelo Comportamental",))
+
     try:
         predicoes_usuario = supabase_db.obter_ultimas_predicoes(limite=50, user_id=auth.get_user_id())
-    except:
+    except Exception:
         predicoes_usuario = []
-    
+
     if predicoes_usuario:
-        st.success(f"Total de {len(predicoes_usuario)} predições realizadas")
-        
-        # Estatísticas básicas
-        col1, col2, col3 = st.columns(3)
-        
         clinico_count = len([p for p in predicoes_usuario if p.get('tipo_modelo') == 'clinico'])
         comportamental_count = len([p for p in predicoes_usuario if p.get('tipo_modelo') == 'comportamental'])
         alto_risco = len([p for p in predicoes_usuario if p.get('resultado') == 1])
-        
-        with col1:
-            st.metric("Modelo Clínico", clinico_count)
-        with col2:
-            st.metric("Modelo Comportamental", comportamental_count)
-        with col3:
-            st.metric("Alto Risco", alto_risco)
-        
-        st.markdown("---")
-        
-        # Tabela de histórico
-        st.markdown("### Últimas Predições")
-        
-        dados_tabela = []
-        for pred in predicoes_usuario[:10]:
-            dados_tabela.append({
-                'Data': data_local(pred['created_at']).strftime('%d/%m/%Y %H:%M'),
-                'Tipo': 'Clínico' if pred['tipo_modelo'] == 'clinico' else 'Comportamental',
-                'Resultado': 'Alto Risco' if pred['resultado'] == 1 else 'Baixo Risco',
-                'Probabilidade': formatar_pct(pred['probabilidade'])
-            })
-        
-        if dados_tabela:
-            df = pd.DataFrame(dados_tabela)
-            st.dataframe(df, width="stretch", hide_index=True)
-        
-        # Análise Temporal
-        if len(predicoes_usuario) >= 2:
-            st.markdown("---")
-            st.markdown("### Evolução do Risco")
-            
-            try:
-                # Os dois modelos têm escalas diferentes: a comparação usa só avaliações do mesmo
-                # modelo da mais recente (o gráfico de evolução abaixo mostra os dois, em linhas separadas)
-                tipo_recente = max(predicoes_usuario, key=lambda p: p['created_at'])['tipo_modelo']
-                mesmo_modelo = [p for p in predicoes_usuario if p['tipo_modelo'] == tipo_recente]
-                stats = calcular_estatisticas_evolucao(mesmo_modelo)
+        st.markdown(
+            f'<div class="kpis">'
+            f'<div class="kpi"><span>Avaliações feitas</span><b>{len(predicoes_usuario)}</b></div>'
+            f'<div class="kpi"><span>Questionário rápido</span><b>{comportamental_count}</b></div>'
+            f'<div class="kpi"><span>Exames laboratoriais</span><b>{clinico_count}</b></div>'
+            f'<div class="kpi{" alerta" if alto_risco else ""}"><span>Com risco elevado</span><b>{alto_risco}</b></div>'
+            f'</div>', unsafe_allow_html=True)
 
-                if stats:
-                    st.caption(f"Primeira e última avaliação {'com exames' if tipo_recente == 'clinico' else 'pelo questionário'} "
-                               f"({stats['total_predicoes']} no total).")
-                    col1, col2, col3 = st.columns(3)
-                    with col1:
-                        st.metric("Primeira Avaliação", f"{num(stats['primeira_prob'])}%")
-                    with col2:
-                        st.metric("Última Avaliação", f"{num(stats['ultima_prob'])}%")
-                    with col3:
-                        delta = stats['diferenca_absoluta']
-                        st.metric("Mudança", f"{num(abs(delta))} p.p.", delta=f"{num(delta)} p.p.", delta_color="inverse")
-
-                    if stats['estavel']:
-                        st.info("Seu risco está estável. Continue monitorando!")
-                    elif stats['melhorou']:
-                        st.success("Parabéns! Seu risco diminuiu!")
-                    else:
-                        st.warning("Atenção! Seu risco aumentou. Consulte um médico.")
+        # Evolução e lista lado a lado; a lista rola sozinha para a página não esticar
+        col_evolucao, col_lista = st.columns([3, 2], gap="large")
+        with col_evolucao:
+            stats, tipo_recente = secao_evolucao(
+                predicoes_usuario, "Cada ponto é uma avaliação; o tracejado é o limiar de risco elevado de cada modelo.")
+            if stats:
+                if stats['estavel']:
+                    leitura = "<b>Seu risco está estável.</b> Continue com os bons hábitos e acompanhe pelo diário."
+                elif stats['melhorou']:
+                    leitura = "<b>Seu risco diminuiu.</b> As mudanças na rotina estão fazendo efeito; continue assim."
                 else:
-                    st.caption("Faça mais uma avaliação do mesmo tipo para comparar a evolução do risco.")
-                
-                # Gráficos de evolução
-                try:
-                    fig_evolucao = criar_grafico_evolucao(predicoes_usuario)
-                    st.pyplot(fig_evolucao, width="stretch")
-                    plt.close(fig_evolucao)
-                except Exception as e:
-                    st.warning(f"Gráfico de evolução: {e}")
-
-                if stats:
-                    try:
-                        fig_progresso = criar_grafico_progresso(mesmo_modelo)
-                        st.markdown("### Comparação: Antes vs Agora")
-                        st.pyplot(fig_progresso, width="stretch")
-                        plt.close(fig_progresso)
-                    except Exception as e:
-                        st.warning(f"Gráfico de progresso: {e}")
-
-            except Exception as e:
-                st.warning(f"Análise temporal indisponível: {e}")
-
-        # Distribuição de probabilidades
-        st.markdown("---")
-        st.markdown("### Distribuição de Probabilidades")
-
-        try:
-            probs = [p['probabilidade'] * 100 for p in predicoes_usuario]
-
-            fig, ax = plt.subplots(figsize=(10, 4))
-            ax.hist(probs, bins=20, color='#1D5FD1', alpha=0.85, edgecolor='#FFFFFF')
-            ax.set_xlabel('Probabilidade de Diabetes (%)', fontsize=11)
-            ax.set_ylabel('Frequência', fontsize=11)
-            ax.grid(axis='y', color='#EDF1F6')
-            ax.set_axisbelow(True)
-            ax.set_facecolor('#FFFFFF')
-            fig.patch.set_facecolor('#FFFFFF')
-            for lado in ('top', 'right'):
-                ax.spines[lado].set_visible(False)
-            for lado in ('left', 'bottom'):
-                ax.spines[lado].set_color('#CBD3DE')
-            ax.tick_params(colors='#52627A')
-            ax.xaxis.label.set_color('#52627A')
-            ax.yaxis.label.set_color('#52627A')
-
-            st.pyplot(fig)
-            plt.close()
-
-        except Exception as e:
-            st.info(f"Gráfico de distribuição: {e}")
-
-        # Comparação Clínico vs Comportamental
-        if clinico_count > 0 and comportamental_count > 0:
-            st.markdown("---")
-            st.markdown("### Comparação: Clínico vs Comportamental")
-
-            try:
-                clinico_probs = [p['probabilidade'] * 100 for p in predicoes_usuario if p.get('tipo_modelo') == 'clinico']
-                comportamental_probs = [p['probabilidade'] * 100 for p in predicoes_usuario if p.get('tipo_modelo') == 'comportamental']
-
-                col1, col2, col3 = st.columns(3)
-
-                with col1:
-                    st.metric(
-                        "Prob. Média Clínico",
-                        f"{np.mean(clinico_probs):.1f}%"
-                    )
-
-                with col2:
-                    st.metric(
-                        "Prob. Média Comportamental",
-                        f"{np.mean(comportamental_probs):.1f}%"
-                    )
-
-                with col3:
-                    diff = np.mean(clinico_probs) - np.mean(comportamental_probs)
-                    st.metric(
-                        "Diferença",
-                        f"{abs(diff):.1f}%",
-                        delta=f"{diff:.1f}%"
-                    )
-
-            except Exception as e:
-                st.info(f"Comparação: {e}")
-
+                    leitura = "<b>Seu risco aumentou.</b> Vale conversar com um médico e levar o relatório em PDF."
+                st.markdown(
+                    f'<div class="significado">{leitura} A comparação usa a primeira e a última avaliação '
+                    f'{"com exames" if tipo_recente == "clinico" else "pelo questionário"} '
+                    f'({stats["total_predicoes"]} no total, em {stats["dias_decorridos"]} dias): os dois modelos '
+                    f'têm escalas diferentes.</div>', unsafe_allow_html=True)
+            else:
+                st.caption("Faça mais uma avaliação do mesmo tipo para comparar a evolução do risco.")
+        with col_lista:
+            titulo_lista("Todas as avaliações", "Clique numa avaliação para ver as respostas.")
+            with st.container(height=560, border=False, key="lista_rolagem"):
+                lista_avaliacoes(predicoes_usuario)
     else:
-        st.info("Nenhuma predição realizada ainda. Teste os modelos!")
+        with st.container(key="chamada_passo"):
+            st.markdown('<div class="chamada"><span class="estado info">i</span><div><b>Nenhuma avaliação ainda</b>'
+                        'Faça o questionário rápido: leva um minuto e o resultado passa a aparecer aqui.</div></div>',
+                        unsafe_allow_html=True)
+            st.button("Começar questionário", key="hist_comecar", type="primary", icon=":material/arrow_forward:",
+                      icon_position="right", on_click=ir_para, args=("Modelo Comportamental",))

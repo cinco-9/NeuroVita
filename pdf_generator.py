@@ -4,16 +4,14 @@ MÓDULO DE GERAÇÃO DE RELATÓRIOS PDF
 Gera relatórios profissionais das predições de diabetes
 """
 
-from reportlab.lib.pagesizes import A4, letter
+from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib.units import inch, cm
+from reportlab.lib.units import inch
 from reportlab.lib import colors
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image, PageBreak
-from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT, TA_JUSTIFY
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
 from datetime import datetime
-import matplotlib.pyplot as plt
 import io
-import os
 
 class RelatorioPDF:
     """Classe para gerar relatórios em PDF"""
@@ -195,6 +193,7 @@ class RelatorioPDF:
         self.story.append(img)
         self.story.append(Spacer(1, 0.2*inch))
 
+        import matplotlib.pyplot as plt  # só aqui: importar o pyplot custa ~0,5 s no início do app
         plt.close(fig_matplotlib)
 
     def adicionar_rodape(self):

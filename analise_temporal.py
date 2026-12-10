@@ -1,20 +1,18 @@
 # -*- coding: utf-8 -*-
 """
 MÓDULO DE ANÁLISE TEMPORAL
-Gera gráficos de evolução do risco ao longo do tempo
+Estatísticas e gráfico de evolução do risco ao longo do tempo
 """
 
 import json
 
-import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
+import altair as alt
 import pandas as pd
 
 # Paleta do tema claro (.streamlit/config.toml)
-PAPEL, TINTA, TEXTO, GRADE, REGUA = "#FFFFFF", "#0F2347", "#52627A", "#EDF1F6", "#CBD3DE"
-COR_MODELO = {'clinico': "#1D5FD1", 'comportamental': "#E08A1E"}
-NOME_MODELO = {'clinico': "Exames (Random Forest)", 'comportamental': "Questionário (XGBoost)"}
-COR_BAIXO, COR_ELEVADO = "#1E6B45", "#A3241A"
+TEXTO, GRADE, REGUA = "#52627A", "#EDF1F6", "#CBD3DE"
+COR_MODELO = {'clinico': "#0F766E", 'comportamental': "#E08A1E"}
+NOME_MODELO = {'clinico': "Exames laboratoriais", 'comportamental': "Questionário rápido"}
 
 
 def _limiar(tipo_modelo):
@@ -23,73 +21,43 @@ def _limiar(tipo_modelo):
         return json.load(f)['threshold'] * 100
 
 
-def _eixos(fig, ax):
-    fig.patch.set_facecolor(PAPEL)
-    ax.set_facecolor(PAPEL)
-    for lado in ('top', 'right'):
-        ax.spines[lado].set_visible(False)
-    for lado in ('left', 'bottom'):
-        ax.spines[lado].set_color(REGUA)
-    ax.tick_params(colors=TEXTO, labelsize=10)
-    ax.grid(axis='y', color=GRADE, linewidth=1)
-    ax.set_axisbelow(True)
-
-
-def criar_grafico_evolucao(predicoes_usuario):
-    """Figura com a probabilidade de cada avaliação ao longo do tempo, uma linha por modelo,
-    com o limiar de risco elevado de cada modelo tracejado na mesma cor. None se houver menos de 2."""
+def grafico_evolucao(predicoes_usuario, altura=260):
+    """Gráfico Altair da probabilidade de cada avaliação ao longo do tempo, uma linha por modelo, com o
+    limiar de risco elevado de cada modelo tracejado na mesma cor. None se houver menos de 2 avaliações."""
     if len(predicoes_usuario) < 2:
         return None
     df = pd.DataFrame(predicoes_usuario)
-    df['data'] = pd.to_datetime(df['created_at'], utc=True).dt.tz_convert('America/Sao_Paulo').dt.tz_localize(None)
+    df['data'] = pd.to_datetime(df['created_at'], utc=True, format='ISO8601').dt.tz_convert('America/Sao_Paulo').dt.tz_localize(None)
+    df['prob'] = df['probabilidade'] * 100
+    df['modelo'] = df['tipo_modelo'].map(NOME_MODELO).fillna(df['tipo_modelo'])
+    df['resultado_txt'] = df['resultado'].map({1: 'Risco elevado', 0: 'Risco baixo'})
     df = df.sort_values('data')
 
-    fig, ax = plt.subplots(figsize=(10, 4.2))
-    _eixos(fig, ax)
-    for tipo, grupo in df.groupby('tipo_modelo'):
-        cor = COR_MODELO.get(tipo, TINTA)
-        ax.plot(grupo['data'], grupo['probabilidade'] * 100, marker='o', linewidth=2, markersize=7,
-                color=cor, label=NOME_MODELO.get(tipo, tipo))
-        limiar = _limiar(tipo)
-        ax.axhline(limiar, color=cor, linestyle=(0, (4, 4)), linewidth=1, alpha=0.7)
-        ax.annotate(f"limiar {limiar:.0f}%", xy=(1, limiar), xycoords=('axes fraction', 'data'),
-                    xytext=(-4, 4), textcoords='offset points', ha='right', fontsize=9, color=cor)
-    ax.set_ylabel('Probabilidade (%)', color=TEXTO, fontsize=10)
-    ax.set_ylim(0, 100)
-    ax.xaxis.set_major_formatter(mdates.DateFormatter('%d/%m'))
-    ax.legend(loc='upper left', frameon=False, fontsize=10, labelcolor=TINTA)
-    fig.tight_layout()
-    return fig
+    tipos = [t for t in ('comportamental', 'clinico') if t in set(df['tipo_modelo'])]
+    limiares = pd.DataFrame([{'modelo': NOME_MODELO[t], 'limiar': _limiar(t),
+                              'texto': f"limiar {_limiar(t):.0f}%"} for t in tipos])
+    # Escala até um pouco acima do maior valor ou limiar: com 0-100 fixo, riscos baixos viram uma linha reta no chão
+    teto = min(100, max(df['prob'].max(), limiares['limiar'].max()) * 1.25 + 2)
 
+    cores = alt.Scale(domain=[NOME_MODELO[t] for t in tipos], range=[COR_MODELO[t] for t in tipos])
+    legenda = alt.Legend(orient='bottom', title=None, labelColor=TEXTO, labelFontSize=12) if len(tipos) > 1 else None
+    x = alt.X('data:T', title=None, axis=alt.Axis(format='%d/%m', labelAngle=0, labelColor=TEXTO, grid=False,
+                                                   domainColor=REGUA, tickColor=REGUA))
+    y = alt.Y('prob:Q', title=None, scale=alt.Scale(domain=[0, teto], nice=False),
+              axis=alt.Axis(labelExpr="datum.value + '%'", labelColor=TEXTO, gridColor=GRADE, domain=False,
+                            ticks=False, tickCount=5))
 
-def criar_grafico_progresso(predicoes_usuario):
-    """Figura com a primeira e a última avaliação (do mesmo modelo), coloridas pelo resultado
-    em relação ao limiar do modelo. None se houver menos de 2."""
-    if len(predicoes_usuario) < 2:
-        return None
-    df = pd.DataFrame(predicoes_usuario)
-    df['data'] = pd.to_datetime(df['created_at'], utc=True).dt.tz_convert('America/Sao_Paulo').dt.tz_localize(None)
-    df = df.sort_values('data')
-    primeira, ultima = df.iloc[0], df.iloc[-1]
-    limiar = _limiar(ultima['tipo_modelo'])
-
-    rotulos = [f"Primeira\n{primeira['data']:%d/%m/%Y}", f"Última\n{ultima['data']:%d/%m/%Y}"]
-    valores = [primeira['probabilidade'] * 100, ultima['probabilidade'] * 100]
-    cores = [COR_ELEVADO if v >= limiar else COR_BAIXO for v in valores]
-
-    fig, ax = plt.subplots(figsize=(7, 3.6))
-    _eixos(fig, ax)
-    barras = ax.bar(rotulos, valores, color=cores, width=0.5)
-    for barra, v in zip(barras, valores):
-        ax.text(barra.get_x() + barra.get_width() / 2, v + 2, f"{v:.1f}%".replace('.', ','),
-                ha='center', va='bottom', fontsize=13, fontweight='bold', color=TINTA, family='serif')
-    ax.axhline(limiar, color=TINTA, linestyle=(0, (4, 4)), linewidth=1)
-    ax.annotate(f"limiar {limiar:.0f}%", xy=(1, limiar), xycoords=('axes fraction', 'data'),
-                xytext=(-4, 4), textcoords='offset points', ha='right', fontsize=9, color=TINTA)
-    ax.set_ylim(0, 105)
-    ax.set_ylabel('Probabilidade (%)', color=TEXTO, fontsize=10)
-    fig.tight_layout()
-    return fig
+    linhas = alt.Chart(df).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=55, filled=True)).encode(
+        x=x, y=y, color=alt.Color('modelo:N', scale=cores, legend=legenda),
+        tooltip=[alt.Tooltip('data:T', title='Data', format='%d/%m/%Y'), alt.Tooltip('modelo:N', title='Avaliação'),
+                 alt.Tooltip('prob:Q', title='Probabilidade (%)', format='.1f'),
+                 alt.Tooltip('resultado_txt:N', title='Resultado')])
+    regras = alt.Chart(limiares).mark_rule(strokeDash=[4, 4], strokeWidth=1, opacity=0.8).encode(
+        y='limiar:Q', color=alt.Color('modelo:N', scale=cores, legend=legenda))
+    textos = alt.Chart(limiares).mark_text(align='right', dy=-7, fontSize=11).encode(
+        y='limiar:Q', x=alt.value('width'), text='texto:N', color=alt.Color('modelo:N', scale=cores, legend=legenda))
+    return (alt.layer(regras, textos, linhas).properties(height=altura, padding={'left': 8, 'right': 4, 'top': 6, 'bottom': 4})
+            .configure_view(stroke=None).configure(font='IBM Plex Sans'))
 
 
 def calcular_estatisticas_evolucao(predicoes_usuario):
@@ -107,7 +75,7 @@ def calcular_estatisticas_evolucao(predicoes_usuario):
         return None
 
     df = pd.DataFrame(predicoes_usuario)
-    df['data'] = pd.to_datetime(df['created_at'], utc=True).dt.tz_convert('America/Sao_Paulo').dt.tz_localize(None)
+    df['data'] = pd.to_datetime(df['created_at'], utc=True, format='ISO8601').dt.tz_convert('America/Sao_Paulo').dt.tz_localize(None)
     df = df.sort_values('data')
 
     primeira = df.iloc[0]

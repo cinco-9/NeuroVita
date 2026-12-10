@@ -7,7 +7,7 @@ Sistema de login, cadastro e gerenciamento de usuários
 import json
 from datetime import datetime, timezone
 import streamlit as st
-from supabase_db import db as supabase_db
+from supabase_db import db as supabase_db, invalidar_cache
 from privacidade import VERSAO_TERMO
 from typing import Optional, Dict
 
@@ -274,7 +274,9 @@ class Auth:
         except:
             pass
 
-        # Limpar session_state
+        # Limpar session_state (inclusive as leituras guardadas e a ficha aberta do médico)
+        for chave in ('_cache_leituras', 'paciente_aberto', 'pagina'):
+            st.session_state.pop(chave, None)
         if 'user' in st.session_state:
             del st.session_state.user
         st.session_state.logout_feito = True
@@ -357,7 +359,8 @@ class Auth:
                 }
 
                 # Tentar inserir ou atualizar
-                response = supabase_db.client.table('user_profiles').upsert(dados).execute()
+                supabase_db.client.table('user_profiles').upsert(dados).execute()
+                invalidar_cache('perfil')
 
                 return True, "Perfil salvo no banco de dados!"
         except Exception as e:

@@ -9,10 +9,55 @@ from datetime import datetime
 from typing import Dict, List, Optional
 from dotenv import load_dotenv
 from supabase import create_client, Client
+import copy
 import json
+import time
 
 # Carregar variáveis de ambiente
 load_dotenv()
+
+# Leituras guardadas na sessão: cada clique no Streamlit roda a página de novo, e sem isso cada rerun
+# repetia as mesmas consultas (no painel do médico, três por paciente). Escritas da própria sessão
+# invalidam o que mudou; o que outra pessoa grava aparece em até TTL_LEITURAS segundos.
+TTL_LEITURAS = 60
+
+
+def _cache_sessao():
+    """Dicionário de cache da sessão, ou None fora do app (scripts como dados_demo.py)"""
+    try:
+        from streamlit import runtime
+        if not runtime.exists():
+            return None
+        import streamlit as st
+        return st.session_state.setdefault('_cache_leituras', {})
+    except Exception:
+        return None
+
+
+def ler_em_cache(chave: tuple, consulta, ttl: int = TTL_LEITURAS):
+    """Devolve o resultado de consulta(), reaproveitando o da mesma chave por até ttl segundos.
+
+    Exceções não são guardadas: a próxima leitura tenta de novo. Devolve uma cópia, para quem
+    chama poder alterar a lista sem estragar o cache.
+    """
+    cache = _cache_sessao()
+    if cache is None:
+        return consulta()
+    guardado = cache.get(chave)
+    if guardado is None or time.monotonic() - guardado[0] > ttl:
+        guardado = (time.monotonic(), consulta())
+        cache[chave] = guardado
+    return copy.deepcopy(guardado[1])
+
+
+def invalidar_cache(*tipos: str):
+    """Esquece as leituras dos tipos dados (primeiro item da chave); sem argumentos, esquece todas"""
+    cache = _cache_sessao()
+    if cache is None:
+        return
+    for chave in [c for c in cache if not tipos or c[0] in tipos]:
+        del cache[chave]
+
 
 class SupabaseDB:
     """Classe para gerenciar operações com Supabase"""
@@ -84,7 +129,8 @@ class SupabaseDB:
                 'user_agent': user_agent
             }
 
-            response = self.client.table('predicoes').insert(data).execute()
+            self.client.table('predicoes').insert(data).execute()
+            invalidar_cache('predicoes')
             return True
 
         except Exception as e:
@@ -111,25 +157,18 @@ class SupabaseDB:
         if not self.conectado or not self.client:
             return []
 
-        try:
+        def consultar():
             query = self.client.table('predicoes').select('*')
-
             if user_id:
                 query = query.eq('user_id', user_id)
-
             if tipo_modelo:
                 query = query.eq('tipo_modelo', tipo_modelo)
-
             response = query.order('created_at', desc=True).limit(limite).execute()
-
             # Converter JSON strings de volta para dicts
-            predicoes = []
-            for item in response.data:
-                predicao = item.copy()
-                predicao['dados_input'] = json.loads(item['dados_input'])
-                predicoes.append(predicao)
+            return [{**item, 'dados_input': json.loads(item['dados_input'])} for item in response.data]
 
-            return predicoes
+        try:
+            return ler_em_cache(('predicoes', user_id, tipo_modelo, limite), consultar)
 
         except Exception as e:
             print(f"Erro ao obter predições: {e}")

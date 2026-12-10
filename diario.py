@@ -6,6 +6,7 @@ pressão, sono, sintomas e hábitos), resumo do dia, alertas e evolução.
 A mesma tela é usada pelo médico, só para leitura (mostrar_diario(..., somente_leitura=True)).
 """
 
+import html
 from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional
 from zoneinfo import ZoneInfo
@@ -15,9 +16,9 @@ import pandas as pd
 import streamlit as st
 
 import alimentos
-from supabase_db import db as supabase_db
+from supabase_db import db as supabase_db, invalidar_cache, ler_em_cache
 
-COR_DESTAQUE = "#1D5FD1"   # azul-marinho do tema claro (.streamlit/config.toml)
+COR_DESTAQUE = "#0F766E"   # azul-marinho do tema claro (.streamlit/config.toml)
 COR_REFERENCIA = "#7A879A"
 
 
@@ -68,6 +69,7 @@ def salvar_registro(user_id: str, tipo: str, dia: date, dados: Dict) -> bool:
         client.table('diario_registros').insert({
             'user_id': user_id, 'tipo': tipo, 'data': dia.isoformat(), 'dados': dados,
         }).execute()
+        invalidar_cache('diario')
         return True
     except Exception as e:
         print(f"Erro ao salvar registro do diário: {e}")
@@ -80,6 +82,7 @@ def excluir_registro(registro_id: int) -> bool:
         return False
     try:
         client.table('diario_registros').delete().eq('id', registro_id).execute()
+        invalidar_cache('diario')
         return True
     except Exception as e:
         print(f"Erro ao excluir registro do diário: {e}")
@@ -91,12 +94,12 @@ def carregar_registros(user_id: str, inicio: date, fim: date) -> List[Dict]:
     if not client or not user_id:
         return []
     try:
-        resposta = (client.table('diario_registros').select('*')
-                    .eq('user_id', user_id)
-                    .gte('data', inicio.isoformat()).lte('data', fim.isoformat())
-                    .order('data').order('created_at')
-                    .execute())
-        return resposta.data or []
+        return ler_em_cache(('diario', user_id, inicio.isoformat(), fim.isoformat()), lambda: (
+            client.table('diario_registros').select('*')
+            .eq('user_id', user_id)
+            .gte('data', inicio.isoformat()).lte('data', fim.isoformat())
+            .order('data').order('created_at')
+            .execute()).data or [])
     except Exception as e:
         print(f"Erro ao carregar diário: {e}")
         return []
@@ -238,9 +241,13 @@ def _form_atividade(user_id: str, dia: date):
 def _form_glicemia(user_id: str, dia: date):
     with st.form("form_glicemia", clear_on_submit=True):
         col1, col2 = st.columns(2)
-        valor = col1.number_input("Glicemia (mg/dL)", min_value=20, max_value=600, value=100)
+        valor = col1.number_input("Glicemia (mg/dL)", min_value=20, max_value=600, value=None,
+                                  placeholder="Ex.: 98")
         momento = col2.selectbox("Momento da medida", MOMENTOS_GLICEMIA)
         if st.form_submit_button("Salvar glicemia", type="primary", width="stretch"):
+            if valor is None:
+                st.error("Informe o valor da glicemia.")
+                return
             _registrar(user_id, 'glicemia', dia, {'valor': int(valor), 'momento': momento},
                        alertas_glicemia(valor, momento))
 
@@ -262,10 +269,14 @@ def _form_peso(user_id: str, dia: date):
 def _form_pressao(user_id: str, dia: date):
     with st.form("form_pressao", clear_on_submit=True):
         col1, col2 = st.columns(2)
-        sistolica = col1.number_input("Sistólica (máxima)", min_value=60, max_value=260, value=120)
-        diastolica = col2.number_input("Diastólica (mínima)", min_value=30, max_value=160, value=80)
+        sistolica = col1.number_input("Sistólica (máxima)", min_value=60, max_value=260, value=None,
+                                      placeholder="Ex.: 120", help="O número de cima: em 12 por 8, é 120.")
+        diastolica = col2.number_input("Diastólica (mínima)", min_value=30, max_value=160, value=None,
+                                       placeholder="Ex.: 80", help="O número de baixo: em 12 por 8, é 80.")
         if st.form_submit_button("Salvar pressão", type="primary", width="stretch"):
-            if diastolica >= sistolica:
+            if sistolica is None or diastolica is None:
+                st.error("Informe a sistólica e a diastólica.")
+            elif diastolica >= sistolica:
                 st.error("A diastólica (mínima) deve ser menor que a sistólica (máxima).")
             else:
                 _registrar(user_id, 'pressao', dia, {'sistolica': int(sistolica), 'diastolica': int(diastolica)},
@@ -274,8 +285,12 @@ def _form_pressao(user_id: str, dia: date):
 
 def _form_sono(user_id: str, dia: date):
     with st.form("form_sono", clear_on_submit=True):
-        horas = st.number_input("Horas dormidas na última noite", min_value=0.0, max_value=24.0, value=7.0, step=0.5)
+        horas = st.number_input("Horas dormidas na última noite", min_value=0.0, max_value=24.0, value=None,
+                                step=0.5, placeholder="Ex.: 7,5")
         if st.form_submit_button("Salvar sono", type="primary", width="stretch"):
+            if horas is None:
+                st.error("Informe quantas horas você dormiu.")
+                return
             _registrar(user_id, 'sono', dia, {'horas': float(horas)})
 
 
@@ -370,8 +385,9 @@ def _alimento_taco(user_id: str, dia: date, refeicao: str):
 
     gramas, medida = _quantidade_por_medida("taco")
     porcao = alimentos.calcular_porcao(por_100g, gramas)
-    st.markdown(f"**{porcao['kcal']:.0f} kcal** · **{porcao['carboidratos_g']:.1f} g de carboidratos** · "
-                f"{porcao['proteinas_g']:.1f} g de proteínas · {porcao['gorduras_g']:.1f} g de gorduras")
+    st.markdown(f'<div class="porcao"><b>{porcao["kcal"]:.0f} kcal</b><b>{porcao["carboidratos_g"]:.1f} g</b> '
+                f'de carboidratos<span>{porcao["proteinas_g"]:.1f} g proteínas · {porcao["gorduras_g"]:.1f} g gorduras'
+                f'</span></div>', unsafe_allow_html=True)
     if por_100g['carboidratos_g'] is None or por_100g['kcal'] is None:
         st.caption("A TACO não tem todos os valores deste alimento; os que faltam contam como zero.")
 
@@ -501,8 +517,125 @@ FORMULARIOS = {
 
 
 # ============================================================================
-# RESUMO DO DIA
+# DIA: resumo, registros e formulário de registro
 # ============================================================================
+
+# Categorias como botões (ícone + nome curto); CATEGORIAS segue com os nomes completos
+CATEGORIAS_BOTAO = {
+    "refeicao": ":material/restaurant: Alimentação",
+    "atividade": ":material/directions_walk: Atividade",
+    "glicemia": ":material/water_drop: Glicemia",
+    "peso": ":material/monitor_weight: Peso",
+    "pressao": ":material/favorite: Pressão",
+    "sono": ":material/bedtime: Sono",
+    "sintomas": ":material/sick: Sintomas",
+    "habitos": ":material/local_bar: Hábitos",
+}
+DIAS_SEMANA = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
+MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
+         "outubro", "novembro", "dezembro"]
+
+
+def _nome_dia(dia: date) -> str:
+    diferenca = (hoje() - dia).days
+    prefixo = {0: "Hoje", 1: "Ontem"}.get(diferenca, DIAS_SEMANA[dia.weekday()])
+    return f"{prefixo}, {dia.day} de {MESES[dia.month - 1]}"
+
+
+def _mudar_dia(chave: str, delta: int):
+    st.session_state[chave] = min(st.session_state[chave] + timedelta(days=delta), hoje())
+
+
+def _seletor_dia(chave: str) -> date:
+    """Data única da tela: setas para o dia anterior e o seguinte, e o calendário para ir mais longe"""
+    if chave not in st.session_state:
+        st.session_state[chave] = hoje()
+    col_ant, col_data, col_prox, col_nome = st.columns([0.45, 1.6, 0.45, 4], vertical_alignment="center")
+    col_ant.button("", icon=":material/chevron_left:", key=f"{chave}_anterior", help="Dia anterior",
+                   on_click=_mudar_dia, args=(chave, -1))
+    dia = col_data.date_input("Dia", max_value=hoje(), format="DD/MM/YYYY", key=chave, label_visibility="collapsed")
+    col_prox.button("", icon=":material/chevron_right:", key=f"{chave}_seguinte", help="Dia seguinte",
+                    on_click=_mudar_dia, args=(chave, 1), disabled=dia >= hoje())
+    col_nome.markdown(f'<div class="nome-dia">{_nome_dia(dia)}</div>', unsafe_allow_html=True)
+    return dia
+
+
+def _resumo_numeros(registros: List[Dict]):
+    refeicoes = [r['dados'] for r in registros if r['tipo'] == 'refeicao']
+    atividade_min = sum(r['dados']['minutos'] for r in registros if r['tipo'] == 'atividade')
+    glicemias = [r['dados'] for r in registros if r['tipo'] == 'glicemia']
+    sono = [r['dados']['horas'] for r in registros if r['tipo'] == 'sono']
+    numeros = [
+        ("Calorias", f"{sum(d['kcal'] for d in refeicoes):.0f}" if refeicoes else "—", "kcal"),
+        ("Carboidratos", f"{sum(d['carboidratos_g'] for d in refeicoes):.0f}" if refeicoes else "—", "g"),
+        ("Atividade física", f"{atividade_min}" if atividade_min else "—", "min"),
+        ("Última glicemia", f"{glicemias[-1]['valor']}" if glicemias else "—",
+         f"mg/dL · {glicemias[-1]['momento'].lower()}" if glicemias else "mg/dL"),
+        ("Sono", f"{sono[-1]:g}".replace(".", ",") if sono else "—", "horas"),
+    ]
+    celulas = "".join(f'<div class="kpi"><span>{rotulo} · {unidade}</span><b>{valor}</b></div>'
+                      for rotulo, valor, unidade in numeros)
+    st.markdown(f'<div class="kpis">{celulas}</div>', unsafe_allow_html=True)
+
+
+def _hora(registro: Dict) -> str:
+    try:
+        momento = datetime.fromisoformat(registro['created_at'].replace('Z', '+00:00'))
+        return momento.astimezone(ZoneInfo("America/Sao_Paulo")).strftime('%H:%M')
+    except (KeyError, ValueError, AttributeError):
+        return ""
+
+
+def _linha_registro(r: Dict, somente_leitura: bool):
+    texto = _descrever(r).replace(r" \*", " *")
+    conteudo = (f'<div class="registro"><span class="hora">{_hora(r)}</span>'
+                f'<span class="texto">{html.escape(texto)}</span></div>')
+    if somente_leitura:
+        st.markdown(conteudo, unsafe_allow_html=True)
+        return
+    col_texto, col_botao = st.columns([9, 1], vertical_alignment="center")
+    col_texto.markdown(conteudo, unsafe_allow_html=True)
+    if col_botao.button("", icon=":material/close:", key=f"excluir_{r['id']}", type="tertiary",
+                        help="Excluir este registro"):
+        if excluir_registro(r['id']):
+            st.rerun()
+        else:
+            st.error("Não foi possível excluir.")
+
+
+def _registros_do_dia(registros: List[Dict], somente_leitura: bool):
+    st.markdown(f'<div class="card-row"><span class="rotulo-secao">Registros do dia</span>'
+                f'<span class="contagem">{len(registros)} registro{"s" if len(registros) != 1 else ""}</span></div>',
+                unsafe_allow_html=True)
+    if not registros:
+        st.markdown('<div class="card-text" style="color: var(--subtle)">Nada registrado neste dia. '
+                    + ('' if somente_leitura else 'Comece pela alimentação ou pela glicemia.') + '</div>',
+                    unsafe_allow_html=True)
+        return
+
+    for alerta in alertas_do_dia(registros):
+        _mostrar_alerta(alerta)
+
+    refeicoes = [r for r in registros if r['tipo'] == 'refeicao']
+    for refeicao in REFEICOES:
+        itens = [r for r in refeicoes if r['dados']['refeicao'] == refeicao]
+        if not itens:
+            continue
+        total = sum(r['dados']['kcal'] for r in itens)
+        carbo = sum(r['dados']['carboidratos_g'] for r in itens)
+        st.markdown(f'<div class="grupo-registros"><b>{refeicao}</b>'
+                    f'<span>{total:.0f} kcal · {carbo:.0f} g carboidratos</span></div>', unsafe_allow_html=True)
+        for r in itens:
+            _linha_registro(r, somente_leitura)
+    if any(r['dados'].get('incompleto') for r in refeicoes):
+        st.caption(r"\* Alimento sem todos os valores na tabela; os que faltam contam como zero.")
+
+    outros = [r for r in registros if r['tipo'] != 'refeicao']
+    if outros:
+        st.markdown('<div class="grupo-registros"><b>Saúde e hábitos</b></div>', unsafe_allow_html=True)
+        for r in outros:
+            _linha_registro(r, somente_leitura)
+
 
 def _descrever(registro: Dict) -> str:
     d, tipo = registro['dados'], registro['tipo']
@@ -534,61 +667,6 @@ def _descrever(registro: Dict) -> str:
     return tipo
 
 
-def _resumo_dia(registros: List[Dict], somente_leitura: bool):
-    if not registros:
-        st.info("Nenhum registro neste dia.")
-        return
-
-    refeicoes = [r['dados'] for r in registros if r['tipo'] == 'refeicao']
-    atividade_min = sum(r['dados']['minutos'] for r in registros if r['tipo'] == 'atividade')
-    glicemias = [r['dados'] for r in registros if r['tipo'] == 'glicemia']
-    sono = [r['dados']['horas'] for r in registros if r['tipo'] == 'sono']
-
-    col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Calorias", f"{sum(d['kcal'] for d in refeicoes):.0f} kcal" if refeicoes else "—")
-    col2.metric("Carboidratos", f"{sum(d['carboidratos_g'] for d in refeicoes):.0f} g" if refeicoes else "—")
-    col3.metric("Atividade física", f"{atividade_min} min" if atividade_min else "—")
-    col4.metric("Última glicemia", f"{glicemias[-1]['valor']} mg/dL" if glicemias else "—",
-                help=glicemias[-1]['momento'] if glicemias else None)
-    if sono:
-        st.caption(f"Sono: {sono[-1]:g} h")
-
-    for alerta in alertas_do_dia(registros):
-        _mostrar_alerta(alerta)
-
-    if refeicoes:
-        st.markdown("##### Alimentação")
-        for refeicao in REFEICOES:
-            itens = [r for r in registros if r['tipo'] == 'refeicao' and r['dados']['refeicao'] == refeicao]
-            if not itens:
-                continue
-            total = sum(r['dados']['kcal'] for r in itens)
-            carbo = sum(r['dados']['carboidratos_g'] for r in itens)
-            st.markdown(f"**{refeicao}**: {total:.0f} kcal, {carbo:.0f} g de carboidratos")
-            _lista_registros(itens, somente_leitura)
-        if any(d.get('incompleto') for d in refeicoes):
-            st.caption("\\* Alimento sem todos os valores na tabela; os que faltam contam como zero.")
-
-    outros = [r for r in registros if r['tipo'] != 'refeicao']
-    if outros:
-        st.markdown("##### Outros registros")
-        _lista_registros(outros, somente_leitura)
-
-
-def _lista_registros(registros: List[Dict], somente_leitura: bool):
-    for r in registros:
-        if somente_leitura:
-            st.markdown(f"- {_descrever(r)}")
-            continue
-        col_texto, col_botao = st.columns([6, 1], vertical_alignment="center")
-        col_texto.markdown(f"- {_descrever(r)}")
-        if col_botao.button("✕", key=f"excluir_{r['id']}", help="Excluir este registro"):
-            if excluir_registro(r['id']):
-                st.rerun()
-            else:
-                st.error("Não foi possível excluir.")
-
-
 # ============================================================================
 # EVOLUÇÃO (gráficos)
 # ============================================================================
@@ -597,7 +675,8 @@ def _grafico(df: pd.DataFrame, y: str, titulo_y: str, tipo: str = 'barra',
              referencia: Optional[float] = None, texto_referencia: str = "", tooltip_extra: List = None):
     base = alt.Chart(df).encode(
         x=alt.X('data:T', title=None, axis=alt.Axis(format='%d/%m', labelAngle=0, tickCount=7)),
-        y=alt.Y(f'{y}:Q', title=titulo_y),
+        # Barras partem do zero; pontos e linhas (glicemia, peso) mostram melhor a variação sem ele
+        y=alt.Y(f'{y}:Q', title=titulo_y, scale=alt.Scale(zero=tipo == 'barra')),
         tooltip=[alt.Tooltip('data:T', title='Data', format='%d/%m/%Y'),
                  alt.Tooltip(f'{y}:Q', title=titulo_y, format='.1f')] + (tooltip_extra or []),
     )
@@ -618,6 +697,11 @@ def _grafico(df: pd.DataFrame, y: str, titulo_y: str, tipo: str = 'barra',
     st.altair_chart(alt.layer(*camadas).properties(height=220), width="stretch")
 
 
+def _titulo(texto: str, nota: str = ""):
+    st.markdown(f'<div class="secao-topo"><div><div class="titulo">{texto}</div>'
+                + (f'<div class="nota">{nota}</div>' if nota else '') + '</div></div>', unsafe_allow_html=True)
+
+
 def _evolucao(registros: List[Dict], dias: int):
     if not registros:
         st.info(f"Nenhum registro nos últimos {dias} dias.")
@@ -629,29 +713,32 @@ def _evolucao(registros: List[Dict], dias: int):
 
     dia_atual = hoje()
     atividade = tabela('atividade')
-    st.markdown("##### Atividade física")
+    _titulo("Atividade física", "A OMS recomenda pelo menos 150 minutos de atividade moderada por semana.")
     if atividade.empty:
         st.caption("Sem registros de atividade.")
     else:
         semana = atividade[atividade['data'] >= pd.Timestamp(dia_atual - timedelta(days=6))]['minutos'].sum()
-        st.metric("Últimos 7 dias", f"{semana:.0f} de 150 min",
-                  help="A OMS recomenda pelo menos 150 minutos de atividade moderada por semana.")
-        st.progress(min(semana / 150, 1.0))
+        st.markdown(f'<div class="meta-semana"><div><b>{semana:.0f}</b><span>de 150 min nos últimos 7 dias</span>'
+                    f'</div><div class="progresso"><div style="width: {min(semana / 150, 1) * 100:.0f}%"></div></div>'
+                    f'</div>', unsafe_allow_html=True)
         por_dia = atividade.groupby('data', as_index=False)['minutos'].sum()
         _grafico(por_dia, 'minutos', 'Minutos por dia')
 
     refeicoes = tabela('refeicao')
     if not refeicoes.empty:
         por_dia = refeicoes.groupby('data', as_index=False)[['kcal', 'carboidratos_g']].sum()
-        st.markdown("##### Carboidratos por dia")
-        _grafico(por_dia, 'carboidratos_g', 'Carboidratos (g)')
-        st.markdown("##### Calorias por dia")
-        _grafico(por_dia, 'kcal', 'Calorias (kcal)')
-        st.caption("Só aparecem os dias com alimentação registrada.")
+        _titulo("Alimentação", "Só aparecem os dias com alimentação registrada.")
+        col_carbo, col_kcal = st.columns(2, gap="large")
+        with col_carbo:
+            st.markdown('<span class="rotulo-secao">Carboidratos por dia</span>', unsafe_allow_html=True)
+            _grafico(por_dia, 'carboidratos_g', 'g')
+        with col_kcal:
+            st.markdown('<span class="rotulo-secao">Calorias por dia</span>', unsafe_allow_html=True)
+            _grafico(por_dia, 'kcal', 'kcal')
 
     glicemia = tabela('glicemia')
     if not glicemia.empty:
-        st.markdown("##### Glicemia de jejum")
+        _titulo("Glicemia de jejum", "Acima de 126 mg/dL em jejum fica na faixa de diabetes.")
         jejum = glicemia[glicemia['momento'] == 'Jejum']
         if jejum.empty:
             st.caption("Sem medidas em jejum.")
@@ -667,18 +754,18 @@ def _evolucao(registros: List[Dict], dias: int):
 
     peso = tabela('peso')
     if not peso.empty:
-        st.markdown("##### Peso")
+        _titulo("Peso")
         _grafico(peso.groupby('data', as_index=False)['peso_kg'].last(), 'peso_kg', 'kg', tipo='linha')
 
     sono = tabela('sono')
     if not sono.empty:
-        st.markdown("##### Sono")
+        _titulo("Sono", "Adultos precisam de pelo menos 7 horas por noite.")
         _grafico(sono.groupby('data', as_index=False)['horas'].last(), 'horas', 'Horas',
                  referencia=7, texto_referencia="7 h: mínimo recomendado")
 
     pressao = tabela('pressao')
     if not pressao.empty:
-        st.markdown("##### Pressão arterial")
+        _titulo("Pressão arterial")
         st.dataframe(pressao.assign(data=pressao['data'].dt.strftime('%d/%m/%Y'),
                                     pressao=pressao['sistolica'].astype(str) + '/' + pressao['diastolica'].astype(str))
                      [['data', 'pressao']].rename(columns={'data': 'Data', 'pressao': 'mmHg'}),
@@ -686,7 +773,7 @@ def _evolucao(registros: List[Dict], dias: int):
 
     sintomas = tabela('sintomas')
     if not sintomas.empty:
-        st.markdown("##### Sintomas mais frequentes")
+        _titulo("Sintomas mais frequentes")
         contagem = sintomas.explode('sintomas')['sintomas'].value_counts()
         st.dataframe(contagem.rename_axis('Sintoma').reset_index(name='Dias'), hide_index=True, width="stretch")
 
@@ -699,27 +786,34 @@ def mostrar_diario(user_id: str, somente_leitura: bool = False):
     """Diário completo; com somente_leitura=True (visão do médico) não há registro nem exclusão"""
     if 'diario_msg' in st.session_state:
         mensagem, alerta = st.session_state.pop('diario_msg')
-        st.success(mensagem)
+        st.toast(mensagem, icon=":material/check_circle:")
         _mostrar_alerta(alerta)
 
-    abas = ["Resumo do dia", "Evolução"] if somente_leitura else ["Registrar", "Resumo do dia", "Evolução"]
-    tabs = dict(zip(abas, st.tabs(abas)))
     prefixo = f"diario_{'med' if somente_leitura else 'pac'}"
+    tabs = st.tabs(["Dia", "Evolução"])
 
-    if not somente_leitura:
-        with tabs["Registrar"]:
-            dia = st.date_input("Dia", value=hoje(), max_value=hoje(), format="DD/MM/YYYY",
-                                key=f"{prefixo}_dia_registro")
-            categoria = st.selectbox("O que você quer registrar?", list(CATEGORIAS),
-                                     format_func=CATEGORIAS.get, key=f"{prefixo}_categoria")
-            FORMULARIOS[categoria](user_id, dia)
+    with tabs[0]:
+        dia = _seletor_dia(f"{prefixo}_dia")
+        registros = carregar_registros(user_id, dia, dia)
+        _resumo_numeros(registros)
 
-    with tabs["Resumo do dia"]:
-        dia_resumo = st.date_input("Dia", value=hoje(), max_value=hoje(), format="DD/MM/YYYY",
-                                   key=f"{prefixo}_dia_resumo")
-        _resumo_dia(carregar_registros(user_id, dia_resumo, dia_resumo), somente_leitura)
+        if somente_leitura:
+            _registros_do_dia(registros, somente_leitura)
+        else:
+            col_registrar, col_lista = st.columns([3, 2], gap="large")
+            with col_registrar, st.container(border=True, key="card_registrar"):
+                st.markdown('<span class="rotulo-secao">Registrar</span>', unsafe_allow_html=True)
+                categoria = st.segmented_control("O que você quer registrar?", list(CATEGORIAS_BOTAO),
+                                                 format_func=CATEGORIAS_BOTAO.get, default="refeicao",
+                                                 key=f"{prefixo}_categoria", label_visibility="collapsed")
+                if categoria:
+                    FORMULARIOS[categoria](user_id, dia)
+                else:
+                    st.caption("Escolha acima o que você quer registrar.")
+            with col_lista, st.container(key="painel_registros"):
+                _registros_do_dia(registros, somente_leitura)
 
-    with tabs["Evolução"]:
+    with tabs[1]:
         dias = st.segmented_control("Período", [7, 30, 90], default=30, format_func=lambda d: f"{d} dias",
                                     key=f"{prefixo}_periodo") or 30
         _evolucao(carregar_registros(user_id, hoje() - timedelta(days=dias - 1), hoje()), dias)
