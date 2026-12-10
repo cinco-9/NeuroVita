@@ -419,7 +419,15 @@ st.markdown("""
     .login-numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 32px; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.22); }
     .login-numeros b { display: block; font-family: var(--serif); font-size: 26px; line-height: 30px; font-weight: 700; color: #FFFFFF; }
     .login-numeros span { display: block; font-size: 12px; line-height: 16px; color: rgba(255, 255, 255, 0.78); margin-top: 4px; }
-    @media (max-width: 760px) { .login-painel { min-height: 0; padding: 28px 24px; } .login-painel h1 { font-size: 26px !important; line-height: 32px !important; } }
+    /* No celular o painel vira uma faixa curta acima do formulário: sem o parágrafo, para o login aparecer sem rolar */
+    @media (max-width: 760px) {
+        .login-painel { min-height: 0; padding: 22px 20px; border-radius: 16px; }
+        .login-painel h1 { font-size: 22px !important; line-height: 28px !important; margin: 16px 0 0 !important; }
+        .login-painel .lead { display: none; }
+        .login-numeros { margin-top: 16px; padding-top: 14px; gap: 10px; }
+        .login-numeros b { font-size: 20px; line-height: 24px; }
+        .login-numeros span { font-size: 11px; line-height: 14px; }
+    }
     .auth-footer { text-align: center; margin-top: 12px; font-size: 12px; color: var(--muted); }
 
     /* ---------- Painel do paciente ----------
@@ -1420,7 +1428,7 @@ elif pagina == "Início":
             f'<div class="card-row" style="align-items: flex-start"><div class="icone-tile">{icone_questionario}</div>'
             f'{lozenge("Sem exames", "info")}</div>'
             '<div class="titulo-serifa">Questionário rápido</div>'
-            '<div class="card-text">8 perguntas simples sobre você e seus hábitos, como peso, pressão e atividade física.</div>'
+            '<div class="card-text">5 perguntas simples sobre sua saúde e seus hábitos, como pressão e atividade física; idade, sexo e IMC vêm do perfil.</div>'
             '<div class="card-note">Leva 1 minuto · bom para começar</div>', unsafe_allow_html=True)
         st.button("Responder questionário", key="ir_comportamental", type="tertiary",
                   icon=":material/arrow_forward:", icon_position="right",

@@ -368,6 +368,22 @@ def _momento(dia: date, hora: int, minuto: int = 0) -> str:
     return datetime.combine(dia, time(hora, minuto), FUSO_BR).isoformat()
 
 
+# Horário de cada registro do diário demo, para a lista do dia ficar realista (café às 7h30, e não às 20h)
+HORA_REFEICAO = {"Café da manhã": (7, 30), "Lanche da manhã": (10, 0), "Almoço": (12, 30),
+                 "Lanche da tarde": (16, 0), "Jantar": (19, 30), "Ceia": (22, 0)}
+HORA_TIPO = {'sono': (7, 0), 'peso': (7, 10), 'pressao': (8, 0), 'atividade': (18, 0),
+             'sintomas': (15, 0), 'habitos': (21, 30)}
+
+
+def _hora_registro(tipo: str, dados: dict) -> tuple:
+    if tipo == 'refeicao':
+        return HORA_REFEICAO.get(dados.get('refeicao'), (12, 0))
+    if tipo == 'glicemia':
+        return {'Jejum': (6, 50), '2 horas após refeição': (14, 30), 'Antes de dormir': (22, 30)}.get(
+            dados.get('momento'), (11, 0))
+    return HORA_TIPO.get(tipo, (12, 0))
+
+
 def montar_paciente(p: dict, paciente_id: str, hoje: date):
     """(perfil completo, linhas de predicoes, linhas de diario_registros)"""
     diario = gerar_diario(p)
@@ -388,8 +404,16 @@ def montar_paciente(p: dict, paciente_id: str, hoje: date):
             'probabilidade': prob, 'session_id': 'demo',
             'created_at': _momento(hoje - timedelta(days=dias), 10 + dias % 9, 30)})
 
-    linhas = [{'user_id': paciente_id, 'data': (hoje - timedelta(days=d)).isoformat(), 'tipo': tipo,
-               'dados': dados, 'created_at': _momento(hoje - timedelta(days=d), 20)} for d, tipo, dados in diario]
+    linhas = []
+    usados = {}
+    for d, tipo, dados in diario:
+        hora, minuto = _hora_registro(tipo, dados)
+        # itens do mesmo horário (os alimentos de uma refeição) ficam um minuto depois do outro, na ordem gerada
+        chave = (d, hora, minuto)
+        extra = usados.get(chave, 0)
+        usados[chave] = extra + 1
+        linhas.append({'user_id': paciente_id, 'data': (hoje - timedelta(days=d)).isoformat(), 'tipo': tipo,
+                       'dados': dados, 'created_at': _momento(hoje - timedelta(days=d), hora, minuto + extra)})
     return perfil, predicoes, linhas
 
 

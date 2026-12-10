@@ -588,7 +588,7 @@ def painel_medico(medico_id: str, primeiro_nome: str):
         st.button("Abrir calculadora", key="ir_calc_exames", width="stretch", on_click=_ir_para, args=("Modelo Clínico",))
     with col2, st.container(border=True, key="card_ferramenta_questionario", height="stretch"):
         st.markdown('<div class="card-title">Questionário de triagem</div>'
-                    '<div class="card-text">Risco sem exames, a partir de 8 perguntas sobre condições e hábitos.</div>'
+                    '<div class="card-text">Risco sem exames, a partir de 5 perguntas sobre condições e hábitos, mais idade, sexo e IMC.</div>'
                     '<div class="card-note">XGBoost · BRFSS 2015 · AUC 0,821 · não salva o resultado</div>',
                     unsafe_allow_html=True)
         st.button("Abrir questionário", key="ir_calc_questionario", width="stretch",

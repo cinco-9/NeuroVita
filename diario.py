@@ -332,7 +332,7 @@ def _tabela_nutrientes(valores: Dict, titulo: str):
         ("Sódio", valores.get('sodio_mg'), "mg"),
     ]
     df = pd.DataFrame(
-        [(nome, "não informado" if v is None else f"{v:.1f} {unidade}") for nome, v, unidade in linhas],
+        [(nome, "não informado" if v is None else f"{_dec(v)} {unidade}") for nome, v, unidade in linhas],
         columns=["Nutriente", titulo],
     )
     st.dataframe(df, hide_index=True, width="stretch")
@@ -385,8 +385,8 @@ def _alimento_taco(user_id: str, dia: date, refeicao: str):
 
     gramas, medida = _quantidade_por_medida("taco")
     porcao = alimentos.calcular_porcao(por_100g, gramas)
-    st.markdown(f'<div class="porcao"><b>{porcao["kcal"]:.0f} kcal</b><b>{porcao["carboidratos_g"]:.1f} g</b> '
-                f'de carboidratos<span>{porcao["proteinas_g"]:.1f} g proteínas · {porcao["gorduras_g"]:.1f} g gorduras'
+    st.markdown(f'<div class="porcao"><b>{porcao["kcal"]:.0f} kcal</b><b>{_dec(porcao["carboidratos_g"])} g</b> '
+                f'de carboidratos<span>{_dec(porcao["proteinas_g"])} g proteínas · {_dec(porcao["gorduras_g"])} g gorduras'
                 f'</span></div>', unsafe_allow_html=True)
     if por_100g['carboidratos_g'] is None or por_100g['kcal'] is None:
         st.caption("A TACO não tem todos os valores deste alimento; os que faltam contam como zero.")
@@ -453,8 +453,8 @@ def _alimento_codigo_barras(user_id: str, dia: date, refeicao: str):
     gramas = st.number_input("Quanto você consumiu (g ou ml)?", min_value=1.0, max_value=5000.0,
                              value=padrao, step=10.0, help=ajuda, key=f"cb_gramas_{codigo}")
     porcao = alimentos.calcular_porcao(produto['por_100g'], gramas)
-    st.markdown(f"**{porcao['kcal']:.0f} kcal** · **{porcao['carboidratos_g']:.1f} g de carboidratos** · "
-                f"{porcao['acucares_g']:.1f} g de açúcares")
+    st.markdown(f"**{porcao['kcal']:.0f} kcal** · **{_dec(porcao['carboidratos_g'])} g de carboidratos** · "
+                f"{_dec(porcao['acucares_g'])} g de açúcares")
 
     if st.button("Adicionar ao diário", type="primary", width="stretch", key="cb_adicionar"):
         _adicionar_alimento(user_id, dia, refeicao, produto['nome'], produto['fonte'], produto['por_100g'],
@@ -637,22 +637,27 @@ def _registros_do_dia(registros: List[Dict], somente_leitura: bool):
             _linha_registro(r, somente_leitura)
 
 
+def _dec(valor, casas=1) -> str:
+    """Número com vírgula decimal, como no resto do app"""
+    return f"{valor:.{casas}f}".replace(".", ",")
+
+
 def _descrever(registro: Dict) -> str:
     d, tipo = registro['dados'], registro['tipo']
     if tipo == 'refeicao':
         texto = (f"{d['alimento']} ({d['medida']}): {d['kcal']:.0f} kcal, "
-                 f"{d['carboidratos_g']:.1f} g carboidratos")
+                 f"{_dec(d['carboidratos_g'])} g carboidratos")
         return texto + (r" \*" if d.get('incompleto') else "")
     if tipo == 'atividade':
         return f"{d['atividade']}: {d['minutos']} min, intensidade {d['intensidade'].lower()}"
     if tipo == 'glicemia':
         return f"Glicemia {d['valor']} mg/dL ({d['momento'].lower()})"
     if tipo == 'peso':
-        return f"Peso {d['peso_kg']:.1f} kg" + (f" (IMC {d['imc']:.1f})" if d.get('imc') else "")
+        return f"Peso {_dec(d['peso_kg'])} kg" + (f" (IMC {_dec(d['imc'])})" if d.get('imc') else "")
     if tipo == 'pressao':
         return f"Pressão {d['sistolica']}/{d['diastolica']} mmHg"
     if tipo == 'sono':
-        return f"Sono: {d['horas']:g} h"
+        return f"Sono: {d['horas']:g} h".replace(".", ",")
     if tipo == 'sintomas':
         return "Sintomas: " + ", ".join(s.lower() for s in d['sintomas'])
     if tipo == 'habitos':
